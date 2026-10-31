@@ -1,6 +1,6 @@
 """
 xsdata converters for the special types of the python classes reading XTF, rendered (see
-`writers.py.render`).
+`writers.py.render`) or built at runtime (see `readers.xtf.runtime`).
 """
 
 import importlib
