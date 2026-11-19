@@ -568,6 +568,15 @@ class SpecBuilder(ABC):
             ),
             *self.basket_attributes(),
         ]
+        # the topic is known by its INTERLIS name, as a class is
+        basket.properties = [
+            self.metadata_property(
+                oid=module.identifier,
+                kind="SubModel",
+                meta_attributes=self.meta_attributes(module.meta_attributes),
+                translations=module.translations,
+            )
+        ]
 
     # definitions/domain_types.jinja2
 

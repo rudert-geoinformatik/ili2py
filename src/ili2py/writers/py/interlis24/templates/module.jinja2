@@ -1,7 +1,7 @@
 {%- from "macros/docs.jinja2" import docstring %}
 {%- from "macros/fields.jinja2" import attribute_field, choice, elements_field %}
 {%- from "macros/imports.jinja2" import definition_imports, imported_packages, related_class_imports %}
-{%- from "macros/metadata.jinja2" import module_metadata %}
+{%- from "macros/metadata.jinja2" import metadata_property, module_metadata %}
 {%- from "definitions/all.jinja2" import all_definitions with context -%}
 {{ docstring(module.doc) }}
 {{ definition_imports(module.library) }}
@@ -32,4 +32,11 @@ class {{ module.name }}TOPIC:
     {%- for name in ["bid", "kind"] %}
     {{ attribute_field(name, none, namespace=render_config['namespace_map']['ili']) | indent(4) }}
     {%- endfor %}
+
+    {{ metadata_property(
+        oid=module.identifier,
+        kind="SubModel",
+        meta_attributes=module.meta_attributes,
+        translations=module.translations,
+    ) | indent(4) }}
 {%- endif %}
