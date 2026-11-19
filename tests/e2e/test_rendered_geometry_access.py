@@ -19,6 +19,9 @@ from ili2py.readers.xtf.access import (
 
 from .helpers import generate_library, imported_library
 
+# generating the library of a model takes seconds, `make test` leaves these out
+pytestmark = pytest.mark.slow
+
 
 @pytest.fixture(scope="module")
 def oereb(resource_path_root, tmp_path_factory):

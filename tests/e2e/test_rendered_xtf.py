@@ -17,6 +17,9 @@ from ili2py.readers.xtf.xsdata_backend import XsdataBackend
 
 from .helpers import geometries_by_access, imported_library, xtf_header
 
+# generating the library of a model takes seconds, `make test` leaves these out
+pytestmark = pytest.mark.slow
+
 
 class TestRenderedXtf:
     @pytest.mark.rendered_read

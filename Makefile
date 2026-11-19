@@ -29,7 +29,7 @@ ILIVALIDATOR_DIR = build/ilivalidator-$(ILIVALIDATOR_VERSION)
 ILIVALIDATOR_ZIP = build/ilivalidator-$(ILIVALIDATOR_VERSION).zip
 ILIVALIDATOR_JAR = $(ILIVALIDATOR_DIR)/ilivalidator-$(ILIVALIDATOR_VERSION).jar
 
-# parallel pytest workers (pytest-xdist) for test-e2e
+# parallel pytest workers (pytest-xdist) for test-slow and test-e2e
 E2E_WORKERS ?= 4
 
 # **************
@@ -113,23 +113,29 @@ ilivalidator: $(ILIVALIDATOR_JAR)
 test-coverage:
 	$(UV_RUN) --group test pytest -vv --cov $(PACKAGE) --cov-report term-missing:skip-covered tests
 
+# the fast unit tests, slow and e2e tests are explicit-only (pyproject.toml)
 .PHONY: test
 test:
-	$(UV_RUN) --group test pytest -vv tests
+	$(UV_RUN) --group test pytest -vv -n auto tests
+
+# model sweeps and generated libraries, no java needed
+.PHONY: test-slow
+test-slow:
+	$(UV_RUN) --group test pytest -vv -n $(E2E_WORKERS) -m "slow and not e2e" --run-slow tests $(if $(model),-k "$(model)")
 
 .PHONY: test-e2e
 test-e2e: ilivalidator
 	ILIVALIDATOR_JAR=$(abspath $(ILIVALIDATOR_JAR)) $(UV_RUN) --group test pytest -vv -n $(E2E_WORKERS) -m e2e --run-e2e --run-network_bound tests/e2e $(if $(model),-k "$(model)")
 
 .PHONY: tests
-tests: test test-e2e
+tests: test test-slow test-e2e
 
 # sections of the XTF tests, e.g. `make test-rendered-write` runs `pytest -m rendered_write`
 TEST_SECTIONS = rendered-read rendered-write
 
 .PHONY: $(addprefix test-,$(TEST_SECTIONS))
 $(addprefix test-,$(TEST_SECTIONS)): test-%:
-	$(UV_RUN) --group test pytest -vv -m $(subst -,_,$*) tests $(if $(model),-k "$(model)")
+	$(UV_RUN) --group test pytest -vv -m $(subst -,_,$*) --run-slow tests $(if $(model),-k "$(model)")
 
 .PHONY: check
 check:

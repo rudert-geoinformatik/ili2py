@@ -15,6 +15,9 @@ from ili2py.readers.xtf.xsdata_backend import XsdataBackend
 
 from .helpers import find_xtf, generate_library, imported_library, xtf_header
 
+# generating the library of a model takes seconds, `make test` leaves these out
+pytestmark = pytest.mark.slow
+
 IMD_PATHS = [
     # 2.3
     "models/SZ_Lebensraum_Fisch_V2/SZ_Lebensraum_Fisch_V2.imd",
