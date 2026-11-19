@@ -48,11 +48,11 @@ def test_runtime_writes_what_rendered_writes(
         rendered_xtf = rendered_out.getvalue()
 
     with RuntimeLibrary.from_imd(imd) as runtime:
-        transfer = runtime.read(xtf, parser_config)
+        transfer = runtime.read(xtf, backend)
         assert isinstance(transfer, runtime.transfer)
         assert transfer.datasection.baskets
         out = io.StringIO()
-        runtime.write(transfer, out, ns_map=ns_map, config=serializer_config)
+        runtime.write(transfer, out, ns_map=ns_map, backend=backend)
         assert out.getvalue() == rendered_xtf
         # the classes are reachable through their module, the objects can be pickled
         basket = transfer.datasection.baskets[0]

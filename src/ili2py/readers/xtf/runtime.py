@@ -10,25 +10,24 @@ classes and the metadata of the fields, so the python names are free.
 
 The classes do not have the structure of the rendered ones (no nesting, no modules, no
 properties), but they read and write the same XTF: same element and attribute names, same
-namespaces, same order and same value types.
+namespaces, same order and same value types. The geometry classes answer as the rendered ones
+(`readers.xtf.access`), they inherit it from `readers.xtf.dataclass_access`.
 """
 
 import keyword
 import logging
 import re
 import sys
-from collections.abc import Callable
-from dataclasses import field, make_dataclass
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import make_dataclass
 from enum import Enum
 from io import TextIOBase
 from pathlib import Path
 from types import ModuleType
 from typing import IO, Any
 
-from xsdata.formats.dataclass.parsers import XmlParser
-from xsdata.formats.dataclass.parsers.config import ParserConfig
-from xsdata.formats.dataclass.serializers import XmlSerializer
-from xsdata.formats.dataclass.serializers.config import SerializerConfig
+from xsdata.formats.converter import Converter
 
 from ili2py.interfaces.interlis.interlis_24.ilismeta.ilismeta16_2022_10_10 import (
     AttrOrParam,
@@ -49,17 +48,24 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta.ilismeta16_2022_10_10 impor
 )
 from ili2py.mappers.helpers import Index, mandatory, mandatory_ref
 from ili2py.readers.interlis_24.ilismeta16.xsdata import Imd16Reader
+from ili2py.readers.xtf.backend import XtfBackend
 from ili2py.readers.xtf.converters import registered_types
+from ili2py.readers.xtf.dataclass_access import (
+    ArcAccess,
+    AxesAccess,
+    CoordDataclassAccess,
+    MultiPolylineDataclassAccess,
+    MultiSurfaceDataclassAccess,
+    PolylineDataclassAccess,
+    SegmentAccess,
+    SurfaceDataclassAccess,
+)
+from ili2py.readers.xtf.specs import ChoiceSpec, FieldSpec
+from ili2py.readers.xtf.xsdata_backend import XsdataBackend
 from ili2py.writers.helpers import handle_model_versions
 from ili2py.writers.py.python_structure import Attribute, Basket, Enumeration
 from ili2py.writers.py.render import render_configuration
 from ili2py.writers.py.transfer_names import TransferNames
-
-# a dataclass field as make_dataclass takes it: name, annotation, field
-type FieldSpec = tuple[str, str, Any]
-
-# a choice of an Elements field: element name, type, namespace
-type ChoiceSpec = tuple[str, Any, str]
 
 PREFIX = "ili2py"
 
@@ -87,46 +93,6 @@ def python_name(name: str) -> str:
     return f"{re.sub(r'\W', '_', name)}_"
 
 
-def attribute_field(
-    name: str, tag: str | None, namespace: str | None = None, annotation: str = "str | None"
-) -> FieldSpec:
-    metadata: dict[str, Any] = {"type": "Attribute"}
-    if tag:
-        metadata["name"] = tag
-    if namespace:
-        metadata["namespace"] = namespace
-    return name, annotation, field(default=None, metadata=metadata)
-
-
-def element_field(name: str, tag: str | None, annotation: str, namespace: str) -> FieldSpec:
-    metadata: dict[str, Any] = {"type": "Element"}
-    if tag:
-        metadata["name"] = tag
-    metadata["namespace"] = namespace
-    return name, annotation, field(default=None, metadata=metadata)
-
-
-def elements_field(name: str, annotation: str, choices: list[ChoiceSpec]) -> FieldSpec:
-    metadata = {
-        "type": "Elements",
-        "choices": tuple(
-            {"name": tag, "type": choice_type, "namespace": namespace}
-            for tag, choice_type, namespace in choices
-        ),
-    }
-    return name, annotation, field(default_factory=list, metadata=metadata)
-
-
-def plain_field(name: str, annotation: str, metadata: dict, default: bool = True) -> FieldSpec:
-    if default:
-        return name, annotation, field(default=None, metadata=metadata)
-    return name, annotation, field(metadata=metadata)
-
-
-def type_names(choices: list[ChoiceSpec]) -> str:
-    return " | ".join(choice_type.__name__ for _, choice_type, _ in choices) or "Any"
-
-
 class RuntimeLibrary:
     """
     The classes to read and write the XTF of the models of an IMD, built at runtime.
@@ -137,7 +103,11 @@ class RuntimeLibrary:
             library.classes["Model.Topic.Class"]
 
     The classes are registered in a module (`sys.modules`) while the library is built, so the
-    annotations can be resolved and the objects can be pickled.
+    annotations can be resolved and the objects can be pickled. The module offers the
+    converters of the special types as `registered_converters`, so a backend reads the
+    runtime classes as it reads the rendered ones:
+
+        XsdataBackend(compact_geometry=True).read("data.xtf", library.transfer)
 
     Attributes:
         index: The index of the IMD.
@@ -155,8 +125,7 @@ class RuntimeLibrary:
         self.render_config: dict[str, Any] = render_configuration[self.ili_version]
         self.name = name or f"{PREFIX}_runtime_{slug(index.root_model)}"
         self.classes: dict[str, type] = {}
-        self.module = ModuleType(self.name)
-        self.module.Any = Any  # type: ignore[attr-defined]
+        self.module = self.new_module()
         # the tags of translated models are in the translated language in INTERLIS 2.3 only
         self.transfer_names = TransferNames(index) if self.is_23 else None
         self._building: set[str] = set()
@@ -244,39 +213,55 @@ class RuntimeLibrary:
         except Exception:
             self.unload()
             self.classes = {}
-            self.module = ModuleType(self.name)
-            self.module.Any = Any  # type: ignore[attr-defined]
+            self.module = self.new_module()
             raise
         return self
+
+    def new_module(self) -> ModuleType:
+        """The empty module of the classes, with what the annotations and backends need."""
+        module = ModuleType(self.name)
+        module.Any = Any  # type: ignore[attr-defined]
+        module.registered_converters = self.registered_converters  # type: ignore[attr-defined]
+        return module
+
+    @contextmanager
+    def registered_converters(
+        self, converters: dict[type, Converter] | None = None
+    ) -> Iterator[None]:
+        """
+        Registers the special types as xsdata converters, see `converters.registered_types`.
+        The OID fields are typed with python base types, so only BLACKBOX BINARY needs one.
+
+        Args:
+            converters: Further converters, key is the type.
+        """
+        with registered_types(self.bin_bl_box, [], converters):
+            yield
 
     def unload(self) -> None:
         """Removes the module of the classes from `sys.modules`."""
         if sys.modules.get(self.name) is self.module:
             del sys.modules[self.name]
 
-    def read(self, source: str | Path | IO[bytes], config: ParserConfig | None = None) -> Any:
+    def read(self, source: str | Path | IO[bytes], backend: XtfBackend | None = None) -> Any:
         """
         Parses an XTF into objects of the runtime classes, the library is built if needed.
 
         Args:
             source: The path or file object of the XTF.
-            config: The xsdata parser configuration.
+            backend: The backend reading the XTF, `XsdataBackend` with its defaults if None.
 
         Returns:
             The transfer object tree.
         """
-        with registered_types(self.bin_bl_box, []):
-            parser = XmlParser(config=config or ParserConfig())
-            return parser.parse(
-                str(source) if isinstance(source, Path) else source, self.transfer
-            )
+        return (backend or XsdataBackend()).read(source, self.transfer)
 
     def write(
         self,
         transfer: Any,
         out: TextIOBase,
         ns_map: dict[str | None, str] | None = None,
-        config: SerializerConfig | None = None,
+        backend: XtfBackend | None = None,
     ) -> None:
         """
         Serializes a transfer object tree of the runtime classes to an XTF.
@@ -285,14 +270,10 @@ class RuntimeLibrary:
             transfer: The transfer object tree.
             out: The text stream to write to.
             ns_map: The namespace prefixes, key None is the default namespace.
-            config: The xsdata serializer configuration.
+            backend: The backend writing the XTF, `XsdataBackend` with its defaults if None.
         """
-        with registered_types(self.bin_bl_box, []):
-            serializer = XmlSerializer(
-                config=config
-                or SerializerConfig(indent="  ", xml_declaration=True, encoding="UTF-8")
-            )
-            serializer.write(out, transfer, ns_map=ns_map)
+        self.build()
+        (backend or XsdataBackend()).write(transfer, out, ns_map)
 
     # registry
 
@@ -311,9 +292,11 @@ class RuntimeLibrary:
         fields: list[FieldSpec],
         meta: dict[str, str] | None = None,
         bases: tuple[type, ...] = (),
+        class_variables: dict[str, Any] | None = None,
     ) -> type:
         name = slug(key)
         namespace: dict[str, Any] = {"__module__": self.name, "__qualname__": name}
+        namespace |= class_variables or {}
         if meta is not None:
             namespace["Meta"] = type(
                 "Meta", (), {"__module__": self.name, "__qualname__": f"{name}.Meta"} | meta
@@ -322,10 +305,10 @@ class RuntimeLibrary:
         # body (e.g. an attribute named like the TID field)
         unique_fields: dict[str, FieldSpec] = {}
         for spec in fields:
-            unique_fields[spec[0]] = spec
+            unique_fields[spec.name] = spec
         created = make_dataclass(
             name,
-            list(unique_fields.values()),
+            [spec.build(self.class_of) for spec in unique_fields.values()],
             bases=bases,
             namespace=namespace,
             module=self.name,
@@ -382,29 +365,26 @@ class RuntimeLibrary:
         if self.is_23:
             self.make_class(
                 f"{PREFIX}.Ref",
-                [plain_field("ref", "str | None", {"type": "Attribute", "name": "REF"})],
+                [FieldSpec.attribute("ref", "REF")],
                 {"namespace": ili_namespace, "name": "REF"},
             )
             # value of an attribute of an OID type, 2.3 encodes it as <attr OID="..."/>
             self.make_class(
                 f"{PREFIX}.Oid",
-                [plain_field("oid", "str | None", {"type": "Attribute", "name": "OID"})],
+                [FieldSpec.attribute("oid", "OID")],
                 {"namespace": ili_namespace},
             )
             bin_bl_box = self.register(
                 f"{PREFIX}.BinBlBox", type(slug(f"{PREFIX}.BinBlBox"), (bytes,), {})
             )
-            box_metadata = {"type": "Element", "namespace": ili_namespace}
-            self.make_class(
-                f"{PREFIX}.BinBlBoxType",
-                [plain_field("BINBLBOX", bin_bl_box.__name__, box_metadata, default=False)],
-                {"namespace": ili_namespace},
+            box = FieldSpec.element(
+                "BINBLBOX", None, bin_bl_box.__name__, ili_namespace, required=True
             )
+            self.make_class(f"{PREFIX}.BinBlBoxType", [box], {"namespace": ili_namespace})
         else:
-            ref_metadata = {"type": "Attribute", "namespace": ili_namespace}
             self.make_class(
                 f"{PREFIX}.Ref",
-                [plain_field("ref", "str | None", ref_metadata)],
+                [FieldSpec.attribute("ref", None, ili_namespace)],
                 {"namespace": ili_namespace},
             )
             self.register(
@@ -470,12 +450,14 @@ class RuntimeLibrary:
         if oid_type or imd_class.kind == "Class":
             annotation = f"{oid_type or 'str'} | None"
             if self.is_23:
-                fields.append(attribute_field("tid", "TID", annotation=annotation))
+                fields.append(FieldSpec.attribute("tid", "TID", annotation=annotation))
             else:
-                fields.append(attribute_field("tid", "tid", self.ili_namespace, annotation))
+                fields.append(
+                    FieldSpec.attribute("tid", "tid", self.ili_namespace, annotation)
+                )
         if self.is_23 and imd_class.kind in ["Class", "Association", "View"]:
             for tag in ["BID", "OPERATION", "CONSISTENCY"]:
-                fields.append(attribute_field(tag.lower(), tag))
+                fields.append(FieldSpec.attribute(tag.lower(), tag))
         return fields
 
     def oid_python_type(self, oid_tid: str) -> str:
@@ -541,23 +523,23 @@ class RuntimeLibrary:
             The field.
         """
         field_name = python_name(name)
-        metadata: dict[str, Any] = {"type": xml_type}
         if self.is_23:
-            metadata["namespace"] = self.ili_namespace
+            namespace = self.ili_namespace
             tag = tag or self.attribute_tag(tid, name)
-            if tag != field_name:
-                metadata["name"] = tag
+            if tag == field_name:
+                tag = None
         else:
-            metadata["namespace"] = self.model_namespace(model_name)
-            metadata["name"] = tag or name
-        metadata["interlis"] = {"oid": tid} | interlis
-        if is_list:
-            return (
-                field_name,
-                f"list[{type_name}]",
-                field(default_factory=list, metadata=metadata),
-            )
-        return field_name, f"{type_name} | None", field(default=None, metadata=metadata)
+            namespace = self.model_namespace(model_name)
+            tag = tag or name
+        return FieldSpec(
+            field_name,
+            f"list[{type_name}]" if is_list else f"{type_name} | None",
+            xml_type,
+            tag,
+            namespace,
+            multiple=is_list,
+            interlis={"oid": tid} | interlis,
+        )
 
     def attribute_field(self, attribute: AttrOrParam, owner: Class) -> FieldSpec:
         tid = mandatory(attribute.tid)
@@ -574,7 +556,7 @@ class RuntimeLibrary:
         if tid in self.index.type_super_classes:
             # an extended attribute is in the namespace of the model which defines it first
             origin = self.index.index[self.index.type_super_classes[tid][-1]]
-        return self.value_field(
+        spec = self.value_field(
             tid,
             mandatory(attribute.name),
             type_name,
@@ -582,6 +564,16 @@ class RuntimeLibrary:
             Attribute.get_model_name_from_attribute(origin, self.index),
             type_restrictions=Attribute.construct_type_restrictions(type_object),
         )
+        # as the rendered classes have it, the compact geometry finds its fields by it
+        index = self.index
+        spec.geometric = {
+            "is_geometric": tid in index.geometric_attributes,
+            "multi": tid in index.geometric_attributes_multi,
+            "point_like": tid in index.geometric_attributes_point_like,
+            "line_like": tid in index.geometric_attributes_line_like,
+            "polygon_like": tid in index.geometric_attributes_polygon_like,
+        }
+        return spec
 
     def simple_type(self, type_object: Any) -> str:
         type_name, _ = Attribute.handle_type_trail(type_object, self.index)
@@ -698,13 +690,13 @@ class RuntimeLibrary:
 
         def build() -> None:
             namespace = self.geom_namespace
-            coord = element_field(
+            coord = FieldSpec.element(
                 "coord",
                 "COORD" if self.is_23 else None,
                 f"{self.coord_value_name(coord_type)} | None",
                 namespace,
             )
-            self.make_class(key, [coord], {"namespace": namespace})
+            self.make_class(key, [coord], {"namespace": namespace}, (CoordDataclassAccess,))
 
         return self.ensure(key, build)
 
@@ -720,15 +712,22 @@ class RuntimeLibrary:
             for axis_tid in self.index.coord_type.get(coord_type.tid, []):
                 axis = self.index.index[axis_tid]
                 axis_name = mandatory(axis.name)
-                fields.append(
-                    element_field(
-                        axis_name.lower(),
-                        axis_name if self.is_23 else None,
-                        f"{self.simple_type(axis)} | None",
-                        namespace,
-                    )
+                spec = FieldSpec.element(
+                    axis_name.lower(),
+                    axis_name if self.is_23 else None,
+                    f"{self.simple_type(axis)} | None",
+                    namespace,
                 )
-            self.make_class(key, fields)
+                # the precision of the axes, the compact geometry takes it into its spec
+                restrictions = Attribute.construct_type_restrictions(axis)
+                if restrictions:
+                    spec.interlis = {"type_restrictions": restrictions}
+                fields.append(spec)
+            axes = {
+                "axes": tuple(spec.name for spec in fields),
+                "coord_type": mandatory(coord_type.tid),
+            }
+            self.make_class(key, fields, bases=(AxesAccess,), class_variables=axes)
 
         return self.ensure(key, build)
 
@@ -742,12 +741,12 @@ class RuntimeLibrary:
         def build() -> None:
             namespace = self.geom_namespace
             fields = [
-                element_field(
+                FieldSpec.element(
                     tag.lower(), tag if self.is_23 else None, "float | None", namespace
                 )
                 for tag in ["A1", "A2", "R"]
             ]
-            bases = (getattr(self.module, value_name),)
+            bases = (ArcAccess, self.class_of(value_name))
             self.make_class(key, fields, {"namespace": namespace}, bases)
 
         return self.ensure(key, build)
@@ -789,11 +788,11 @@ class RuntimeLibrary:
             arc_name = self.coord_arc_name(coord_type)
             vertex_types = "Any" if value_name == "Any" else f"{value_name} | {arc_name}"
             choices = [
-                ("COORD" if self.is_23 else "coord", self.class_of(value_name), namespace),
-                ("ARC" if self.is_23 else "arc", self.class_of(arc_name), namespace),
+                ChoiceSpec("COORD" if self.is_23 else "coord", value_name, namespace),
+                ChoiceSpec("ARC" if self.is_23 else "arc", arc_name, namespace),
             ]
-            vertices = elements_field("vertices", f"list[{vertex_types}]", choices)
-            self.make_class(key, [vertices], {"namespace": namespace})
+            vertices = FieldSpec.elements("vertices", f"list[{vertex_types}]", choices)
+            self.make_class(key, [vertices], {"namespace": namespace}, (SegmentAccess,))
 
         return self.ensure(key, build)
 
@@ -802,13 +801,15 @@ class RuntimeLibrary:
 
         def build() -> None:
             namespace = self.geom_namespace
-            polyline = element_field(
+            polyline = FieldSpec.element(
                 "polyline",
                 "POLYLINE" if self.is_23 else None,
                 f"{self.segment_name(coord_type)} | None",
                 namespace,
             )
-            self.make_class(key, [polyline], {"namespace": namespace})
+            self.make_class(
+                key, [polyline], {"namespace": namespace}, (PolylineDataclassAccess,)
+            )
 
         return self.ensure(key, build)
 
@@ -818,16 +819,20 @@ class RuntimeLibrary:
         def build() -> None:
             namespace = self.geom_namespace
             segment_name = self.segment_name(coord_type)
-            parts = elements_field(
+            parts = FieldSpec.elements(
                 "parts",
                 f"list[{segment_name}]",
-                [("polyline", self.class_of(segment_name), namespace)],
+                [ChoiceSpec("polyline", segment_name, namespace)],
             )
             polylines = self.make_class(
                 self.coord_key(coord_type, "Polylines"), [parts], {"namespace": namespace}
             )
-            multipolyline = element_field("multipolyline", None, polylines.__name__, namespace)
-            self.make_class(key, [multipolyline], {"namespace": namespace})
+            multipolyline = FieldSpec.element(
+                "multipolyline", None, polylines.__name__, namespace
+            )
+            self.make_class(
+                key, [multipolyline], {"namespace": namespace}, (MultiPolylineDataclassAccess,)
+            )
 
         return self.ensure(key, build)
 
@@ -836,13 +841,14 @@ class RuntimeLibrary:
 
         def build() -> None:
             namespace = self.geom_namespace
-            polyline = self.class_of(self.polyline_name(coord_type))
+            polyline_name = self.polyline_name(coord_type)
             choices: list[ChoiceSpec]
             if self.is_23:
-                choices = [("BOUNDARY", polyline, namespace)]
+                choices = [ChoiceSpec("BOUNDARY", polyline_name, namespace)]
                 meta = {"namespace": namespace, "name": "SURFACE"}
             else:
                 # own classes per choice, xsdata picks the element name by the type
+                polyline = self.class_of(polyline_name)
                 exterior = self.make_class(
                     self.coord_key(coord_type, "PolylineExterior"), [], bases=(polyline,)
                 )
@@ -850,11 +856,11 @@ class RuntimeLibrary:
                     self.coord_key(coord_type, "PolylineInterior"), [], bases=(polyline,)
                 )
                 choices = [
-                    ("exterior", exterior, namespace),
-                    ("interior", interior, namespace),
+                    ChoiceSpec("exterior", exterior.__name__, namespace),
+                    ChoiceSpec("interior", interior.__name__, namespace),
                 ]
                 meta = {"namespace": namespace}
-            boundaries = elements_field("boundaries", f"list[{polyline.__name__}]", choices)
+            boundaries = FieldSpec.elements("boundaries", f"list[{polyline_name}]", choices)
             self.make_class(key, [boundaries], meta)
 
         return self.ensure(key, build)
@@ -864,13 +870,15 @@ class RuntimeLibrary:
 
         def build() -> None:
             namespace = self.geom_namespace
-            surface = element_field(
+            surface = FieldSpec.element(
                 "surface",
                 "SURFACE" if self.is_23 else None,
                 f"{self.boundary_name(coord_type)} | None",
                 namespace,
             )
-            self.make_class(key, [surface], {"namespace": namespace})
+            self.make_class(
+                key, [surface], {"namespace": namespace}, (SurfaceDataclassAccess,)
+            )
 
         return self.ensure(key, build)
 
@@ -880,16 +888,20 @@ class RuntimeLibrary:
         def build() -> None:
             namespace = self.geom_namespace
             boundary_name = self.boundary_name(coord_type)
-            parts = elements_field(
+            parts = FieldSpec.elements(
                 "parts",
                 f"list[{boundary_name}]",
-                [("surface", self.class_of(boundary_name), namespace)],
+                [ChoiceSpec("surface", boundary_name, namespace)],
             )
             surfaces = self.make_class(
                 self.coord_key(coord_type, "Surfaces"), [parts], {"namespace": namespace}
             )
-            multisurface = element_field("multisurface", None, surfaces.__name__, namespace)
-            self.make_class(key, [multisurface], {"namespace": namespace})
+            multisurface = FieldSpec.element(
+                "multisurface", None, surfaces.__name__, namespace
+            )
+            self.make_class(
+                key, [multisurface], {"namespace": namespace}, (MultiSurfaceDataclassAccess,)
+            )
 
         return self.ensure(key, build)
 
@@ -907,24 +919,28 @@ class RuntimeLibrary:
             if not self.is_built_class(element_tid):
                 # embedded associations have no objects, views are not transferred
                 continue
-            element_class = self.class_of(self.class_name(element_tid))
+            element_class = self.class_name(element_tid)
             model_tid = self.model_of(element_tid)
             if self.is_23:
-                choices.append((self.tag(element_tid), element_class, self.ili_namespace))
+                choices.append(
+                    ChoiceSpec(self.tag(element_tid), element_class, self.ili_namespace)
+                )
                 continue
             if model_tid not in element_names:
                 element_names[model_tid] = Basket.xtf24_element_names(model_tid, self.index)
             name = element_names[model_tid].get(
                 element_tid, mandatory(self.index.index[element_tid].name)
             )
-            choices.append((name, element_class, self.model_namespace(model_tid)))
+            choices.append(ChoiceSpec(name, element_class, self.model_namespace(model_tid)))
         if not choices:
             return None
-        fields = [elements_field("elements", f"list[{type_names(choices)}]", choices)]
+        fields = [
+            FieldSpec.elements("elements", f"list[{ChoiceSpec.union(choices)}]", choices)
+        ]
         if self.is_23:
             # basket attributes as in ili2c (XSDGenerator)
             fields += [
-                attribute_field(name, tag)
+                FieldSpec.attribute(name, tag)
                 for name, tag in [
                     ("bid", "BID"),
                     ("topics", "TOPICS"),
@@ -937,7 +953,7 @@ class RuntimeLibrary:
             meta = {"name": self.tag(topic_tid)}
         else:
             fields += [
-                attribute_field(name, None, self.ili_namespace) for name in ["bid", "kind"]
+                FieldSpec.attribute(name, None, self.ili_namespace) for name in ["bid", "kind"]
             ]
             meta = {"name": mandatory(topic.name)}
         return self.make_class(topic_tid, fields, meta)
@@ -959,41 +975,41 @@ class RuntimeLibrary:
             if basket_class is None:
                 continue
             if self.is_23:
-                choices.append((self.tag(topic.tid), basket_class, ili_namespace))
+                choices.append(
+                    ChoiceSpec(self.tag(topic.tid), basket_class.__name__, ili_namespace)
+                )
             else:
                 namespace = self.model_namespace(self.model_of(topic.tid))
-                choices.append((mandatory(topic.name), basket_class, namespace))
-        baskets = elements_field("baskets", f"list[{type_names(choices)}]", choices)
+                choices.append(
+                    ChoiceSpec(mandatory(topic.name), basket_class.__name__, namespace)
+                )
+        baskets = FieldSpec.elements("baskets", f"list[{ChoiceSpec.union(choices)}]", choices)
         data_section = self.make_class(key("DataSection"), [baskets], meta)
 
         # Model
         if self.is_23:
             model_fields = [
-                plain_field(name, "str | None", {"name": name.upper(), "type": "Attribute"})
-                for name in ["name", "version", "uri"]
+                FieldSpec.attribute(name, name.upper()) for name in ["name", "version", "uri"]
             ]
         else:
-            model_fields = [plain_field("name", "str | None", {"type": "Text"})]
+            model_fields = [FieldSpec("name", "str | None", "Text")]
         model = self.make_class(key("Model"), model_fields, meta)
-        model_choices = [(tag("model"), model, ili_namespace)]
+        model_choices = [ChoiceSpec(tag("model"), model.__name__, ili_namespace)]
         models = self.make_class(
             key("ModelsType"),
-            [elements_field("choice", f"list[{model.__name__}]", model_choices)],
+            [FieldSpec.elements("choice", f"list[{model.__name__}]", model_choices)],
         )
 
         # HeaderSection
-        models_metadata = {
-            "name": tag("models"),
-            "type": "Element",
-            "namespace": ili_namespace,
-        }
         header_fields = [
-            plain_field("models", models.__name__, models_metadata, default=False)
+            FieldSpec.element(
+                "models", tag("models"), models.__name__, ili_namespace, required=True
+            )
         ]
         if self.is_23:
             alias, oid_spaces = self.build_23_header_types()
             header_fields += [
-                element_field(name, element_tag, f"{annotation} | None", ili_namespace)
+                FieldSpec.element(name, element_tag, f"{annotation} | None", ili_namespace)
                 for name, annotation, element_tag in [
                     ("alias", alias.__name__, "ALIAS"),
                     ("oid_spaces", oid_spaces.__name__, "OIDSPACES"),
@@ -1001,25 +1017,26 @@ class RuntimeLibrary:
                 ]
             ]
             header_fields += [
-                plain_field(name, "str | None", {"name": name.upper(), "type": "Attribute"})
-                for name in ["sender", "version"]
+                FieldSpec.attribute(name, name.upper()) for name in ["sender", "version"]
             ]
         else:
             header_fields += [
-                element_field(name, None, "str | None", ili_namespace)
+                FieldSpec.element(name, None, "str | None", ili_namespace)
                 for name in ["sender", "version", "comment"]
             ]
         header = self.make_class(key("HeaderSection"), header_fields, meta)
 
         # Transfer
-        transfer_fields = []
-        for name, section in [("headersection", header), ("datasection", data_section)]:
-            metadata = {"type": "Element", "namespace": ili_namespace}
-            if self.is_23:
-                metadata = {"name": name.upper()} | metadata
-            transfer_fields.append(
-                plain_field(name, section.__name__, metadata, default=False)
+        transfer_fields = [
+            FieldSpec.element(
+                name,
+                name.upper() if self.is_23 else None,
+                section.__name__,
+                ili_namespace,
+                required=True,
             )
+            for name, section in [("headersection", header), ("datasection", data_section)]
+        ]
         self.make_class(key("Transfer"), transfer_fields, meta | {"name": tag("transfer")})
 
     def build_23_header_types(self) -> tuple[type, type]:
@@ -1030,11 +1047,10 @@ class RuntimeLibrary:
             return f"{PREFIX}.{name}"
 
         def attribute(name: str, xml_name: str) -> FieldSpec:
-            return plain_field(name, "str | None", {"name": xml_name, "type": "Attribute"})
+            return FieldSpec.attribute(name, xml_name)
 
         def elements(name: str, annotation: str, xml_name: str) -> FieldSpec:
-            metadata = {"name": xml_name, "type": "Element", "namespace": ili_namespace}
-            return name, annotation, field(default_factory=list, metadata=metadata)
+            return FieldSpec.element(name, xml_name, annotation, ili_namespace, multiple=True)
 
         entries = {
             "TagEntry": [attribute("from_value", "FROM"), attribute("to_value", "TO")],
@@ -1047,13 +1063,15 @@ class RuntimeLibrary:
             "DelEntry": [attribute("tag", "TAG"), attribute("attr", "ATTR")],
         }
         choices: list[ChoiceSpec] = [
-            (name.upper(), self.make_class(key(name), fields), ili_namespace)
+            ChoiceSpec(
+                name.upper(), self.make_class(key(name), fields).__name__, ili_namespace
+            )
             for name, fields in entries.items()
         ]
         entries_type = self.make_class(
             key("EntriesType"),
             [
-                elements_field("choice", f"list[{type_names(choices)}]", choices),
+                FieldSpec.elements("choice", f"list[{ChoiceSpec.union(choices)}]", choices),
                 attribute("for_value", "FOR"),
             ],
         )

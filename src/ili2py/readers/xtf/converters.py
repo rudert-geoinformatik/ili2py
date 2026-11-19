@@ -98,13 +98,21 @@ def registered_converters(
     library_name: str, converters: dict[type, Converter] | None = None
 ) -> Iterator[None]:
     """
-    Registers the special types of a rendered library as xsdata converters, see
-    `registered_types`.
+    Registers the special types of a library as xsdata converters, see `registered_types`.
+    A library built at runtime knows its special types itself and offers them as
+    `registered_converters` of its module (`readers.xtf.runtime`), a rendered one has them in
+    its modules `convertable_types` and `references`.
 
     Args:
-        library_name: The name of the rendered library, it has to be importable.
+        library_name: The name of the library, it has to be importable.
         converters: Further converters, key is the type.
     """
+    library = importlib.import_module(library_name)
+    own_registration = getattr(library, "registered_converters", None)
+    if callable(own_registration):
+        with own_registration(converters):
+            yield
+        return
     importlib.import_module(f"{library_name}.xtf_opening")
     convertable_types = importlib.import_module(f"{library_name}.convertable_types")
     references = importlib.import_module(f"{library_name}.references")

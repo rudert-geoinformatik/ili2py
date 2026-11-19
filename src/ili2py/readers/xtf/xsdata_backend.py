@@ -41,6 +41,7 @@ from ili2py.interfaces.interlis.interlis_23 import Ili23GeometryTags
 from ili2py.interfaces.interlis.interlis_24 import Ili24GeometryTags
 from ili2py.readers.xtf.backend import XtfBackend
 from ili2py.readers.xtf.converters import registered_converters
+from ili2py.readers.xtf.dataclass_access import AxesAccess
 from ili2py.readers.xtf.geometry import (
     Coord,
     CoordSpec,
@@ -297,9 +298,12 @@ class CompactGeometryBuilder(GeometryBuilder):
     @staticmethod
     def coord_type_tid(axes: type) -> str:
         """
-        The tid of the coord type, from the metadata of its class next to the coord dataclass
+        The tid of the coord type. The runtime axes carry it themselves (`AxesAccess`), the
+        rendered ones have it in the metadata of their class next to the coord dataclass
         (`<coord type>` beside `<coord type>Type`). Empty if not found.
         """
+        if issubclass(axes, AxesAccess):
+            return axes.coord_type
         coord_type: Any = getattr(
             sys.modules.get(axes.__module__), axes.__name__.removesuffix("Type"), None
         )
