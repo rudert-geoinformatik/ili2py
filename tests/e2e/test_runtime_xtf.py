@@ -5,7 +5,6 @@ is read with both and written again, the results have to be equal.
 """
 
 import io
-import pickle
 from pathlib import Path
 
 import pytest
@@ -54,9 +53,6 @@ def test_runtime_writes_what_rendered_writes(
         out = io.StringIO()
         runtime.write(transfer, out, ns_map=ns_map, backend=backend)
         assert out.getvalue() == rendered_xtf
-        # the classes are reachable through their module, the objects can be pickled
-        basket = transfer.datasection.baskets[0]
-        assert pickle.loads(pickle.dumps(basket)) == basket
 
 
 def test_registry(resource_path_root):

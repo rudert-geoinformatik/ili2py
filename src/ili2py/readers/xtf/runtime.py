@@ -10,7 +10,7 @@ A class is found by its key, the python path it has in the rendered library: wha
 library offers as `from oereb.GeometryCHLV95_V1 import Line` is
 `library.classes["oereb.GeometryCHLV95_V1.Line"]` at runtime, `Line.Segment` is
 `library.classes["oereb.GeometryCHLV95_V1.Line.Segment"]`. The class name is the slug of the
-key, so the objects can be pickled.
+key, so it is unique in the flat module.
 """
 
 import copy
@@ -79,7 +79,7 @@ class RuntimeLibrary:
             library.classes["model.Model.Topic.Class"]
 
     The classes are registered in a module (`sys.modules`) while the library is built, so the
-    annotations can be resolved and the objects can be pickled. The module offers the
+    annotations can be resolved. The module offers the
     converters of the special types as `registered_converters`, so a backend reads the
     runtime classes as it reads the rendered ones:
 

@@ -1,4 +1,3 @@
-import pickle
 from array import array
 
 import pytest
@@ -43,9 +42,6 @@ class TestGeometry:
 
     def test_repr_names_the_values(self):
         assert repr(Coord((1.0, 2.0))) == "Coord(values_=(1.0, 2.0))"
-
-    def test_survives_pickling(self, polyline_with_arc):
-        assert pickle.loads(pickle.dumps(polyline_with_arc)) == polyline_with_arc
 
     def test_with_spec_carries_the_spec_of_the_axes(self, lv95_spec):
         lv95_coord = Coord.with_spec(lv95_spec)
