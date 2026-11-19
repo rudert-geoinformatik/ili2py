@@ -5,7 +5,7 @@ The geometry access (`access`) of the geometry dataclasses built at runtime
 classes are built by ili2py anyway, so they simply inherit them.
 
 Each class here knows only the field names of the dataclass it is mixed into, the XML names
-do not matter.
+do not matter. The docstrings are the ones of the templates, the classes answer the same.
 """
 
 from collections.abc import Iterator, Sequence
@@ -65,7 +65,7 @@ class CoordDataclassAccess(CoordAccess):
 
     @property
     def coordinates(self) -> tuple:
-        """The values of the axes, see `CoordAccess`."""
+        """The values of the axes, see CoordAccess of ili2py."""
         return self.coord.coordinates if self.coord is not None else ()
 
 
@@ -81,7 +81,7 @@ class SegmentAccess(PolylineAccess):
         return (vertex.coordinates for vertex in self.vertices)
 
     def vertex(self, index: int) -> tuple:
-        """The values of the axes of a vertex, see `PolylineAccess`."""
+        """The values of the axes of a vertex, see PolylineAccess of ili2py."""
         return self.vertices[index].coordinates
 
     def arc(self, index: int) -> tuple | None:
@@ -101,7 +101,7 @@ class PolylineDataclassAccess(PolylineAccess):
         return iter(self.polyline) if self.polyline is not None else iter(())
 
     def vertex(self, index: int) -> tuple:
-        """The values of the axes of a vertex, see `PolylineAccess`."""
+        """The values of the axes of a vertex, see PolylineAccess of ili2py."""
         if self.polyline is None:
             raise IndexError(f"vertex {index} out of 0")
         return self.polyline.vertex(index)
@@ -120,7 +120,7 @@ class SurfaceDataclassAccess(SurfaceAccess):
 
     @property
     def boundaries(self) -> Sequence[PolylineAccess]:
-        """The boundaries, the first one is the exterior, see `SurfaceAccess`."""
+        """The boundaries, the first one is the exterior, see SurfaceAccess of ili2py."""
         return self.surface.boundaries if self.surface is not None else []
 
 
@@ -131,7 +131,7 @@ class MultiPolylineDataclassAccess(MultiPolylineAccess):
 
     @property
     def polylines(self) -> Sequence[PolylineAccess]:
-        """The polylines, see `MultiPolylineAccess`."""
+        """The polylines, see MultiPolylineAccess of ili2py."""
         return self.multipolyline.parts if self.multipolyline is not None else []
 
 
@@ -142,5 +142,5 @@ class MultiSurfaceDataclassAccess(MultiSurfaceAccess):
 
     @property
     def surfaces(self) -> Sequence[SurfaceAccess]:
-        """The surfaces, see `MultiSurfaceAccess`."""
+        """The surfaces, see MultiSurfaceAccess of ili2py."""
         return self.multisurface.parts if self.multisurface is not None else []

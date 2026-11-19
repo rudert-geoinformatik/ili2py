@@ -62,13 +62,14 @@ def test_runtime_writes_what_rendered_writes(
 def test_registry(resource_path_root):
     imd = Path(resource_path_root) / IMD_PATHS[0]
     with RuntimeLibrary.from_imd(imd, "runtime_registry") as runtime:
-        for imd_class in runtime.index.types_bucket["Class"]:
-            if runtime.is_built_class(imd_class.tid):
-                built = runtime.classes[imd_class.tid]
-                assert built.__name__ == slug(imd_class.tid)
-                assert getattr(runtime.module, built.__name__) is built
-        assert runtime.classes["SZ_Lebensraum_Fisch_V2.Metadaten.Datenstand"].Meta.name == (
-            "SZ_Lebensraum_Fisch_V2.Metadaten.Datenstand"
-        )
-    with pytest.raises(ImportError):
-        RuntimeLibrary.from_imd(imd, "sys").build()
+        for key, built in runtime.classes.items():
+            # the key is the python path in the rendered library, the name its slug
+            assert built.__name__ == slug(key)
+            assert getattr(runtime.module, built.__name__) is built
+        tid = "SZ_Lebensraum_Fisch_V2.Metadaten.Datenstand"
+        datenstand = runtime.classes[f"runtime_registry.{tid}"]
+        assert datenstand.Meta.name == tid
+        assert runtime.class_of_oid(tid) is datenstand
+        # a second library of the same name can not be registered next to it
+        with pytest.raises(ImportError):
+            RuntimeLibrary.from_imd(imd, "runtime_registry").build()
