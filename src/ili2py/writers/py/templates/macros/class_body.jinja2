@@ -1,0 +1,78 @@
+{#- the parts of a class body the templates of the spec kinds share, each part starts with a
+    line break, so the parts follow each other in the order a template calls them -#}
+
+{%- macro head(spec, bases) -%}
+class {{ spec.name }}{% if bases %}({{ bases | join(", ") }}){% endif %}:
+{%- endmacro %}
+
+{%- macro docstring(spec) -%}
+{%- if spec.doc %}
+    {{ spec.doc | docstring | indent(4) }}
+{%- endif %}
+{%- endmacro %}
+
+{%- macro meta(spec) -%}
+{%- if spec.meta is not none %}
+{%- if spec.doc %}
+{% endif %}
+    class Meta:
+    {%- for name, value in spec.meta.items() %}
+        {{ name }} = {{ value | literal }}
+    {%- endfor %}
+{%- endif %}
+{%- endmacro %}
+
+{#- a text after Meta, so it is no docstring (04b bug 14) -#}
+{%- macro remark(spec) -%}
+{%- if spec.remark %}
+
+    {{ ("\n" ~ spec.remark ~ "\n") | docstring | indent(4) }}
+{%- endif %}
+{%- endmacro %}
+
+{#- the nested classes, rendered already -#}
+{%- macro children(sources) -%}
+{%- for child in sources %}
+
+    {{ child | indent(4) }}
+{%- endfor %}
+{%- endmacro %}
+
+{#- the fields, annotation and metadata with the names written in already -#}
+{%- macro fields(items) -%}
+{%- if items %}
+{% endif %}
+{%- for field_spec, annotation, metadata in items %}
+    {%- if field_spec.comment %}
+    # {{ field_spec.comment }}
+    {%- endif %}
+    {{ field_spec.name }}: {{ annotation | literal }} = field(
+        {%- if field_spec.required %}
+        {%- elif field_spec.multiple %}
+        default_factory=list,
+        {%- else %}
+        default=None,
+        {%- endif %}
+        metadata={{ metadata | literal | indent(8) }},
+    )
+{%- endfor %}
+{%- endmacro %}
+
+{#- the read only properties with what they return -#}
+{%- macro properties(items) -%}
+{%- for property_spec, value in items %}
+
+    @property
+    def {{ property_spec.name }}(self) -> {{ property_spec.annotation }}:
+        {%- if property_spec.doc %}
+        {{ ("\n" ~ property_spec.doc ~ "\n") | docstring | indent(8) }}
+        {%- endif %}
+        return {{ value | literal | indent(8) }}
+{%- endfor %}
+{%- endmacro %}
+
+{%- macro empty_body(empty) -%}
+{%- if empty %}
+    pass
+{%- endif %}
+{%- endmacro %}

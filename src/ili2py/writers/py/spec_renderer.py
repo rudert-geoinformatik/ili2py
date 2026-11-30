@@ -102,6 +102,14 @@ class SpecRenderer:
 
     TEMPLATES = Path(__file__).parent / "templates"
 
+    # the template of each spec kind, they share the parts of a class body
+    # (`macros/class_body.jinja2`)
+    KIND_TEMPLATES = {
+        "dataclass": "dataclass.jinja2",
+        "enum": "enum.jinja2",
+        "class": "class.jinja2",
+    }
+
     # what the rendered code uses besides the library, imported where it is used
     PYTHON_IMPORTS = {
         "Iterator": "collections.abc",
@@ -252,7 +260,7 @@ class SpecRenderer:
             or spec.access
             or properties
         )
-        return self.environment.get_template("class.jinja2").render(
+        return self.environment.get_template(self.KIND_TEMPLATES[spec.kind]).render(
             spec=spec,
             bases=[names.fill(base, spec.parent) for base in spec.bases],
             children=children,
