@@ -25,18 +25,16 @@ from typing import IO, Any
 from xsdata.formats.converter import Converter
 
 from ili2py.mappers.helpers import Index
-from ili2py.readers.interlis_23.xtf.spec_builder import Ili23SpecBuilder
 from ili2py.readers.interlis_24.ilismeta16.xsdata import Imd16Reader
-from ili2py.readers.interlis_24.xtf.spec_builder import Ili24SpecBuilder
 from ili2py.readers.xtf.backend import XtfBackend
 from ili2py.readers.xtf.converters import registered_types
 from ili2py.readers.xtf.runtime_classes import RuntimeClassFactory
 from ili2py.readers.xtf.spec_builder import SpecBuilder
 from ili2py.readers.xtf.specs import ClassSpec
 from ili2py.readers.xtf.xsdata_backend import XsdataBackend
-from ili2py.writers.helpers import handle_model_versions
 from ili2py.writers.py.python_structure import Library
-from ili2py.writers.py.render import prepare_library
+from ili2py.writers.py.render import prepare_library, spec_builders
+from ili2py.writers.py.spec_renderer import SpecRenderer
 
 PREFIX = "ili2py"
 
@@ -78,8 +76,8 @@ class RuntimeLibrary:
             index: The index of the IMD.
         """
         # the tags of translated models are in the translated language in INTERLIS 2.3
-        self.library, _ = prepare_library(library, index)
-        self.builder = self.spec_builder(handle_model_versions(index))(self.library)
+        self.library, builder_class = prepare_library(library, index)
+        self.builder = builder_class(self.library)
         self.specs: dict[str, ClassSpec] = {spec.key: spec for spec in self.builder.build()}
         self.special_types = [
             key for keys in self.builder.special_types.values() for key in keys
@@ -128,7 +126,7 @@ class RuntimeLibrary:
         Raises:
             ValueError: If no builder builds the version.
         """
-        for builder_class in (Ili23SpecBuilder, Ili24SpecBuilder):
+        for builder_class in spec_builders.values():
             if builder_class.builds(ili_version):
                 return builder_class
         raise ValueError(f"ili version '{ili_version}' not supported")
@@ -164,6 +162,22 @@ class RuntimeLibrary:
         """The class an INTERLIS element (class, structure, domain, ...) is built as."""
         self.build()
         return self.classes[self.oids[oid]]
+
+    def render(self, built_class: type) -> str:
+        """
+        The source of a runtime class as the rendered library has it, made of the spec the
+        class is built of (`__ili2py_spec__`), with the classes nested in it.
+
+        Args:
+            built_class: A class of this library.
+
+        Returns:
+            The source of the class, names as the module of the rendered library sees them.
+        """
+        spec = built_class.__ili2py_spec__  # type: ignore[attr-defined]
+        renderer = SpecRenderer(self.name, list(self.specs.values()), self.builder.modules)
+        names = renderer.layout.names_in(renderer.layout.module_of(spec.key))
+        return renderer.render_class(spec, names)
 
     def __enter__(self) -> "RuntimeLibrary":
         return self.build()

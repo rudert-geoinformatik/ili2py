@@ -129,6 +129,9 @@ class RuntimeClassFactory:
         name = self.names[spec.key]
         namespace: dict[str, Any] = {"__module__": self.module_name, "__qualname__": name}
         namespace |= spec.class_variables
+        # the spec stays reachable, e.g. to render the class; INTERLIS names start with a
+        # letter, so the name collides with no attribute
+        namespace["__ili2py_spec__"] = spec
         if spec.doc is not None:
             namespace["__doc__"] = spec.doc
         if spec.meta is not None:

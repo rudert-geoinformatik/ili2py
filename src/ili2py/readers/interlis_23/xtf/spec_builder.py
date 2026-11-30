@@ -62,7 +62,6 @@ class Ili23SpecBuilder(SpecBuilder):
     def header(self, header: ClassSpec, place: Place) -> None:
         """The HEADERSECTION as ili2c has it (XSDGenerator), with ALIAS and OIDSPACES."""
         namespace = self.ili_namespace
-        self.header_entries(place)
         header.doc = "The HEADERSECTION of INTERLIS 2.3, structure as in ili2c (XSDGenerator)."
         header.fields += [
             FieldSpec.element(name, tag, f"{annotation} | None", namespace)
@@ -76,7 +75,7 @@ class Ili23SpecBuilder(SpecBuilder):
             FieldSpec.attribute(name, name.upper()) for name in ["sender", "version"]
         ]
 
-    def header_entries(self, place: Place) -> None:
+    def header_classes(self, place: Place) -> None:
         """The classes of ALIAS and OIDSPACES."""
         namespace = self.ili_namespace
 

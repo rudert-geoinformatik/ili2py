@@ -2,6 +2,7 @@
 The class specs of INTERLIS 2.4, see `readers.xtf.spec_builder`.
 """
 
+import keyword
 from typing import Any
 
 from ili2py.interfaces.interlis import interlis_24
@@ -16,7 +17,6 @@ from ili2py.writers.py.python_structure import (
     LineType,
     Module,
 )
-from ili2py.writers.py.render import reserved_python_key_words
 
 
 class Ili24SpecBuilder(SpecBuilder):
@@ -220,7 +220,7 @@ class Ili24SpecBuilder(SpecBuilder):
 
     def field_name(self, attribute: Attribute) -> str:
         # python keywords get an underscore, the XML name stays the attribute name
-        if attribute.name in reserved_python_key_words:
+        if keyword.iskeyword(attribute.name):
             return f"{attribute.name}_"
         return attribute.name
 

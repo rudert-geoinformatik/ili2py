@@ -22,7 +22,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
-from ili2py.readers.xtf.specs import ChoiceSpec, ClassSpec, PropertySpec
+from ili2py.readers.xtf.specs import ChoiceSpec, ClassSpec, ModuleSpec, PropertySpec
 from ili2py.writers.py.python_structure import Library, MetaAttribute, Module
 
 
@@ -106,6 +106,7 @@ class BaseSpecBuilder(ABC):
     Attributes:
         library: The library, prepared for the INTERLIS version (`render.prepare_library`).
         specs: The specs built so far, key is the key of the class.
+        modules: The specs of the modules of the rendered library, key is the python path.
         special_types: The keys of the domain types needing a converter, per kind (text, int,
             float).
         ili_version: The INTERLIS version the subclass builds for.
@@ -131,6 +132,7 @@ class BaseSpecBuilder(ABC):
         """
         self.library = library
         self.specs: dict[str, ClassSpec] = {}
+        self.modules: dict[str, ModuleSpec] = {}
         self.special_types: dict[str, list[str]] = {"text": [], "int": [], "float": []}
         # spec, scope of its body, scope it is defined in
         self._pending: list[tuple[ClassSpec, Scope, Scope]] = []
@@ -197,6 +199,21 @@ class BaseSpecBuilder(ABC):
                 # `import <library>.<module path>` binds the first name of the library
                 root = self.name.split(".")[0]
                 scope.define(root, root)
+
+    def declare_module(self, key: str, **kwargs: Any) -> ModuleSpec:
+        """
+        Creates the spec of a module of the rendered library.
+
+        Args:
+            key: The python path of the module.
+            kwargs: Further attributes of the spec.
+
+        Returns:
+            The spec.
+        """
+        spec = ModuleSpec(key, **kwargs)
+        self.modules[key] = spec
+        return spec
 
     def declare(self, name: str, place: Place, **kwargs: Any) -> tuple[ClassSpec, Place]:
         """
@@ -299,6 +316,14 @@ class BaseSpecBuilder(ABC):
     # metadata as the macros write it
 
     @staticmethod
+    def docstring(lines: list[str]) -> str | None:
+        """
+        The docstring of `macros/docs.jinja2` docstring, None without lines. It starts and
+        ends with a line break as the rendered one.
+        """
+        return "\n" + "\n".join(lines) + "\n" if lines else None
+
+    @staticmethod
     def meta_attributes(items: list[MetaAttribute]) -> dict[str, str]:
         """The meta attributes of an element as dict, name -> value."""
         return {item.name: item.value for item in items}
@@ -315,4 +340,4 @@ class BaseSpecBuilder(ABC):
         Returns:
             The property.
         """
-        return PropertySpec("metadata", {"interlis": interlis})
+        return PropertySpec("metadata", {"interlis": interlis}, annotation="dict")

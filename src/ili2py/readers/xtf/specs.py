@@ -2,7 +2,8 @@
 The specifications of the classes to read and write XTF. They hold everything a class of the
 rendered library holds (fields with their XML names, docstrings, properties, enumeration
 members) and reference other classes by key only, so the same spec can be built into a class
-at runtime (see `readers.xtf.runtime`) and, later on, be rendered as source code.
+at runtime (see `readers.xtf.runtime`) and be rendered as source code (see
+`writers.py.spec_renderer`).
 
 A key is the python path of the class in the rendered library, e.g.
 `oereb.GeometryCHLV95_V1.Line.Segment`. Wherever a spec names a class (annotations, choices,
@@ -84,6 +85,8 @@ class FieldSpec:
             targets), for consumers of the classes.
         geometric: What the field holds of geometry (is_geometric, multi, point_like,
             line_like, polygon_like, arcs), the compact geometry reading relies on it.
+        comment: A comment the rendered code writes above the field, e.g. the reference
+            system of an axis.
     """
 
     name: str
@@ -96,6 +99,7 @@ class FieldSpec:
     choices: list[ChoiceSpec] = field(default_factory=list)
     interlis: dict[str, Any] | None = None
     geometric: dict[str, bool] | None = None
+    comment: str | None = None
 
     @classmethod
     def attribute(
@@ -202,12 +206,14 @@ class PropertySpec:
         doc: The docstring of the property.
         attributes: If given, the property gives the values of these fields of the object as
             `(name, value)` tuples instead of the value.
+        annotation: The return type the rendered code writes.
     """
 
     name: str
     value: Any = None
     doc: str | None = None
     attributes: list[str] | None = None
+    annotation: str = "Any"
 
 
 @dataclass
@@ -242,6 +248,8 @@ class ClassSpec:
         bases: The base classes, keys in braces or builtin names.
         meta: The attributes of the `Meta` class, None if the class has none.
         doc: The docstring, None if the class has none.
+        remark: A text the rendered code writes after `Meta`, so it is no docstring (the
+            documentation of coord and line types, 04b bug 14).
         fields: The fields of a dataclass.
         members: The members of an enumeration.
         properties: The read only properties.
@@ -259,6 +267,7 @@ class ClassSpec:
     bases: list[str] = field(default_factory=list)
     meta: dict[str, str] | None = None
     doc: str | None = None
+    remark: str | None = None
     fields: list[FieldSpec] = field(default_factory=list)
     members: list[MemberSpec] = field(default_factory=list)
     properties: list[PropertySpec] = field(default_factory=list)
@@ -274,3 +283,22 @@ class ClassSpec:
             choice.type_name for spec in self.fields for choice in spec.choices
         ]
         return [key for expression in expressions for key in KeyExpression.keys(expression)]
+
+
+@dataclass
+class ModuleSpec:
+    """
+    A module of the rendered library and what it holds besides its classes. The runtime has
+    no use for it, it keeps all classes in one module.
+
+    Attributes:
+        key: The python path of the module, e.g. `oereb.GeometryCHLV95_V1`.
+        package: If the module is a package (`__init__.py`), a model is one.
+        doc: The docstring, None if the module has none.
+        variables: The module variables, name -> value (VERSION, ILI_VERSION, metadata).
+    """
+
+    key: str
+    package: bool = False
+    doc: str | None = None
+    variables: dict[str, Any] = field(default_factory=dict)

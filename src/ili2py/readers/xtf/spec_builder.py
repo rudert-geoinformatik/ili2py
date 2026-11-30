@@ -45,14 +45,30 @@ class SpecBuilder(DefinitionSpecBuilder):
         Returns:
             The specs.
         """
+        self.declare_module(self.name, package=True, doc=self.docstring(self.library.doc))
         self.references()
         self.xtf_opening()
         for package in self.library.packages:
             package_key = f"{self.name}.{package.name}"
+            self.declare_module(
+                package_key,
+                package=True,
+                doc=self.docstring(package.doc),
+                variables={
+                    "VERSION": package.version,
+                    "ILI_VERSION": package.ili_version,
+                    "metadata": self.module_metadata(package),
+                },
+            )
             scope = self.module_scope(package, with_interlis=package.name != "INTERLIS")
             self.all_definitions(package, Place.module_level(package_key, scope), package.name)
             for module in package.modules:
                 module_scope = self.module_scope(module, with_interlis=True)
+                self.declare_module(
+                    f"{package_key}.{module.name}",
+                    doc=self.docstring(module.doc),
+                    variables={"metadata": self.module_metadata(module)},
+                )
                 place = Place.module_level(f"{package_key}.{module.name}", module_scope)
                 self.all_definitions(module, place, package.name)
                 self.basket(module, place)
@@ -78,6 +94,9 @@ class SpecBuilder(DefinitionSpecBuilder):
     def model_fields(self) -> list[FieldSpec]:
         """The fields of a model of the header section."""
 
+    def header_classes(self, place: Place) -> None:
+        """The classes the header section needs, declared before it. None by default."""
+
     @abstractmethod
     def header(self, header: ClassSpec, place: Place) -> None:
         """The fields of the header section after the models, with the classes they need."""
@@ -98,7 +117,7 @@ class SpecBuilder(DefinitionSpecBuilder):
         and the BLACKBOX types.
         """
         scope = Scope()
-        place = Place.module_level(f"{self.name}.references", scope)
+        place = Place.module_level(self.declare_module(f"{self.name}.references").key, scope)
         self.reference_classes(place)
         self.declare("XmlBlBoxType", place, kind="class", bases=["str"])
 
@@ -120,7 +139,7 @@ class SpecBuilder(DefinitionSpecBuilder):
         """
         scope = Scope()
         self.import_classes(scope, self.library.related_class_imports)
-        place = Place.module_level(f"{self.name}.xtf_opening", scope)
+        place = Place.module_level(self.declare_module(f"{self.name}.xtf_opening").key, scope)
         namespace = self.ili_namespace
 
         topic_choices = self.library.topic_choices
@@ -145,6 +164,7 @@ class SpecBuilder(DefinitionSpecBuilder):
             )
         ]
 
+        self.header_classes(place)
         header, _ = self.declare("HeaderSection", place, meta={"namespace": namespace})
         header.fields = [
             FieldSpec.element(

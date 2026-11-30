@@ -1374,13 +1374,13 @@ class CoordAttribute(Attribute):
 
 @dataclass
 class CoordType(Base):
-    attributes: list[Attribute] = field(default_factory=list)
+    attributes: list[CoordAttribute] = field(default_factory=list)
     multi: bool = field(default=False)
 
     @classmethod
     def from_imd(cls, imd_coord_type: ImdCoordType, imd_model_data: ModelData, index: Index):
         tid = mandatory(imd_coord_type.tid)
-        attributes: list[Attribute] = []
+        attributes: list[CoordAttribute] = []
         for imd_axis_spec in cls.get_element_of_type_from_list(
             AxisSpec, imd_model_data.choice
         ):

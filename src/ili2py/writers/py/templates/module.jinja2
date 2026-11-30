@@ -1,0 +1,19 @@
+{#- a module of the rendered library, its classes come rendered already -#}
+{%- if module.doc -%}
+{{ module.doc | docstring }}
+{% endif -%}
+{%- for line in imports %}
+{{ line }}
+{%- endfor %}
+{%- if module.variables %}
+
+{% endif %}
+{%- for name, value in module.variables.items() %}
+{{ name }}{% if value is mapping %}: dict{% endif %} = {{ value | literal }}
+{%- endfor %}
+{%- for class_source in classes %}
+
+
+{{ class_source }}
+{%- endfor %}
+

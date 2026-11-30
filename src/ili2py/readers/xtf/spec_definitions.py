@@ -118,6 +118,7 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
                 f"{kind}_constraints",
                 constraints(kind),
                 self.CONSTRAINTS_DOC.format(kind=kind) if with_doc else None,
+                annotation="list",
             )
             for kind in self.CONSTRAINT_KINDS
         ]
@@ -142,6 +143,7 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
                     attribute.name
                     for attribute in getattr(definition, f"geom_{kind}_like_attributes")
                 ],
+                annotation="list[Tuple[str, Any]]",
             )
             for kind in ["point", "line", "polygon"]
         ]
@@ -150,11 +152,22 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
                 "geom_attributes",
                 [attribute.name for attribute in definition.geom_attributes],
                 self.GEOM_ATTRIBUTES_DOC,
+                annotation="list[str]",
             )
         )
         return properties
 
     # module.jinja2, package_init.jinja2, definitions/all.jinja2
+
+    @classmethod
+    def module_metadata(cls, container: Module) -> dict[str, Any]:
+        """The `metadata` of a rendered package or module."""
+        return {
+            "interlis": {
+                "meta_attributes": cls.meta_attributes(container.meta_attributes),
+                "translations": container.translations,
+            }
+        }
 
     def all_definitions(self, container: Module, place: Place, package_name: str) -> None:
         """The definitions of a package or module, in the order they depend on each other."""
@@ -242,6 +255,7 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
                             "translations": enumeration.translations,
                         },
                     },
+                    annotation="dict",
                 )
             ]
 

@@ -1,0 +1,74 @@
+{#- a class of a spec: dataclass, enumeration or plain class (domain types, BLACKBOX types).
+    The nested classes come rendered already (`children`), the names are written in already
+    (`bases`, `fields`, `properties`). -#}
+{%- from "macros/access.jinja2" import access -%}
+{%- if spec.kind == "dataclass" -%}
+@dataclass
+{% endif -%}
+class {{ spec.name }}{% if bases %}({{ bases | join(", ") }}){% endif %}:
+{%- if spec.doc %}
+    {{ spec.doc | docstring | indent(4) }}
+{%- endif %}
+{%- if spec.meta is not none %}
+{%- if spec.doc %}
+{% endif %}
+    class Meta:
+    {%- for name, value in spec.meta.items() %}
+        {{ name }} = {{ value | literal }}
+    {%- endfor %}
+{%- endif %}
+{%- if spec.remark %}
+
+    {{ ("\n" ~ spec.remark ~ "\n") | docstring | indent(4) }}
+{%- endif %}
+{%- for child in children %}
+
+    {{ child | indent(4) }}
+{%- endfor %}
+{%- for member in spec.members %}
+    {{ member.name }} = {{ member.value | literal }}, {{ member.translations | literal | indent(4) }}
+    {%- if member.doc %}
+    {{ member.doc | docstring }}
+    {%- endif %}
+{%- endfor %}
+{%- if spec.kind == "enum" %}
+
+    def __new__(cls, value: str, translations: dict[str, str]):
+        # the value stays the plain XTF value, translations are attached to each member
+        member = str.__new__(cls, value)
+        member._value_ = value
+        member.translations = translations
+        return member
+{%- endif %}
+{%- if fields %}
+{% endif %}
+{%- for field_spec, annotation, metadata in fields %}
+    {%- if field_spec.comment %}
+    # {{ field_spec.comment }}
+    {%- endif %}
+    {{ field_spec.name }}: {{ annotation | literal }} = field(
+        {%- if field_spec.required %}
+        {%- elif field_spec.multiple %}
+        default_factory=list,
+        {%- else %}
+        default=None,
+        {%- endif %}
+        metadata={{ metadata | literal | indent(8) }},
+    )
+{%- endfor %}
+{%- if spec.access %}
+
+    {{ access(spec) | indent(4) }}
+{%- endif %}
+{%- for property_spec, value in properties %}
+
+    @property
+    def {{ property_spec.name }}(self) -> {{ property_spec.annotation }}:
+        {%- if property_spec.doc %}
+        {{ ("\n" ~ property_spec.doc ~ "\n") | docstring | indent(8) }}
+        {%- endif %}
+        return {{ value | literal | indent(8) }}
+{%- endfor %}
+{%- if empty %}
+    pass
+{%- endif %}

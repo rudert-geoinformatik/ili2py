@@ -19,6 +19,9 @@ class GeometrySpecBuilder(BaseSpecBuilder):
     between the transfer versions, so the versions tell them (`surface_boundary`).
     """
 
+    # the remark of the arc classes, `definitions/coord_types.jinja2`
+    ARC_REMARK = "This is an intermediate class which simplifies parsing of XTF later."
+
     @abstractmethod
     def surface_boundary(
         self, class_name: str, coord_type_name: str, meta_attributes: dict, place: Place
@@ -58,15 +61,15 @@ class GeometrySpecBuilder(BaseSpecBuilder):
                 }
                 if attribute.type_restrictions:
                     interlis["type_restrictions"] = attribute.type_restrictions
-                axes.fields.append(
-                    FieldSpec.element(
-                        attribute.name.lower(),
-                        self.element_tag(attribute.name.lower()),
-                        f"{' | '.join(attribute.types)} | None",
-                        namespace,
-                        interlis=interlis,
-                    )
+                axis = FieldSpec.element(
+                    attribute.name.lower(),
+                    self.element_tag(attribute.name.lower()),
+                    f"{' | '.join(attribute.types)} | None",
+                    namespace,
+                    interlis=interlis,
                 )
+                axis.comment = attribute.reference_system or None
+                axes.fields.append(axis)
             axes.class_variables = {
                 "axes": tuple(field_spec.name for field_spec in axes.fields),
                 "coord_type": coord_type.identifier,
@@ -77,6 +80,7 @@ class GeometrySpecBuilder(BaseSpecBuilder):
                 place,
                 oid=coord_type.identifier,
                 meta={"namespace": namespace},
+                remark="\n".join(coord_type.doc) or None,
                 access="coord",
             )
             coord.fields = [
@@ -102,6 +106,7 @@ class GeometrySpecBuilder(BaseSpecBuilder):
                 place,
                 bases=[f"{name}Type"],
                 meta={"namespace": namespace},
+                remark=self.ARC_REMARK,
                 access="arc",
             )
             arc_type.fields = [
@@ -114,7 +119,9 @@ class GeometrySpecBuilder(BaseSpecBuilder):
                 )
                 for arc_point in ["a1", "a2", "r"]
             ]
-            arc, _ = self.declare(f"{name}ARC", place, meta={"namespace": namespace})
+            arc, _ = self.declare(
+                f"{name}ARC", place, meta={"namespace": namespace}, remark=self.ARC_REMARK
+            )
             arc.fields = [
                 FieldSpec.element(
                     "arc",
@@ -141,6 +148,7 @@ class GeometrySpecBuilder(BaseSpecBuilder):
             if spec is None:
                 continue
             spec.oid = line_type.identifier
+            spec.remark = "\n".join(line_type.doc) or None
             spec.properties.append(
                 self.metadata_property(
                     oid=line_type.identifier,

@@ -1,11 +1,11 @@
 {#- the geometry access of the rendered dataclasses, the same as the compact geometry of ili2py
-    offers (CoordAccess, PolylineAccess and SurfaceAccess in ili2py.readers.xtf.access) -#}
+    offers (CoordAccess, PolylineAccess, SurfaceAccess, ... in ili2py.readers.xtf.access) -#}
 
-{%- macro axes_access(attributes) -%}
+{%- macro axes_access(axes) -%}
 @property
 def coordinates(self) -> tuple:
     """The values of the axes."""
-    return ({% for attribute in attributes %}self.{{ attribute.name.lower() }}, {% endfor %})
+    return ({% for axis in axes %}self.{{ axis }}, {% endfor %})
 
 @property
 def arc_point(self) -> "tuple | None":
@@ -72,3 +72,29 @@ def boundaries(self) -> list:
     return self.surface.boundaries if self.surface is not None else []
 {%- endmacro %}
 
+{%- macro multi_polyline_access() -%}
+@property
+def polylines(self) -> list:
+    """The polylines, see MultiPolylineAccess of ili2py."""
+    return self.multipolyline.parts if self.multipolyline is not None else []
+{%- endmacro %}
+
+{%- macro multi_surface_access() -%}
+@property
+def surfaces(self) -> list:
+    """The surfaces, see MultiSurfaceAccess of ili2py."""
+    return self.multisurface.parts if self.multisurface is not None else []
+{%- endmacro %}
+
+{#- the access of a class by the access of its spec -#}
+{%- macro access(spec) -%}
+{%- if spec.access == "axes" -%}{{ axes_access(spec.class_variables["axes"]) }}
+{%- elif spec.access == "arc" -%}{{ arc_access() }}
+{%- elif spec.access == "coord" -%}{{ coord_access() }}
+{%- elif spec.access == "segment" -%}{{ segment_access() }}
+{%- elif spec.access == "polyline" -%}{{ polyline_access() }}
+{%- elif spec.access == "surface" -%}{{ surface_access() }}
+{%- elif spec.access == "multi_polyline" -%}{{ multi_polyline_access() }}
+{%- elif spec.access == "multi_surface" -%}{{ multi_surface_access() }}
+{%- endif -%}
+{%- endmacro %}
