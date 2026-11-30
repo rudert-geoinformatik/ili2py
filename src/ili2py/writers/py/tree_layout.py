@@ -23,7 +23,9 @@ from ili2py.readers.xtf.specs import ClassSpec, KeyExpression, ModuleSpec
 
 class TreeLayout:
     """
-    Places the specs in the module tree of the rendered library.
+    Places the specs in the module tree of the rendered library. The keys are python paths
+    already, so the layout reads the place of a class from its key and the one of its outer
+    class, nothing has to be looked up in the models.
 
     Attributes:
         library_name: The name of the library, the first part of every key.
@@ -49,14 +51,32 @@ class TreeLayout:
             self.children.setdefault(spec.parent, []).append(spec)
 
     def module_of(self, key: str) -> str:
-        """The python path of the module a class is defined in."""
+        """
+        The python path of the module a class is defined in. A nested class lives in the
+        module of its outermost class.
+
+        Args:
+            key: The key of the class.
+
+        Returns:
+            The python path of the module.
+        """
         spec = self.specs[key]
         while spec.parent is not None:
             spec = self.specs[spec.parent]
         return spec.key.rsplit(".", 1)[0]
 
     def classes_of(self, module_key: str) -> list[ClassSpec]:
-        """The classes defined on module level of a module, in the order of the specs."""
+        """
+        The classes defined on module level of a module, in the order of the specs. The
+        nested ones come with the class they are nested in.
+
+        Args:
+            module_key: The python path of the module.
+
+        Returns:
+            The specs.
+        """
         return [
             spec
             for spec in self.children.get(None, [])
@@ -64,7 +84,16 @@ class TreeLayout:
         ]
 
     def path_of(self, module_key: str) -> Path:
-        """The file of a module, relative to the folder the library is written to."""
+        """
+        The file of a module, relative to the folder the library is written to. A package
+        is a folder with its `__init__.py`.
+
+        Args:
+            module_key: The python path of the module.
+
+        Returns:
+            The path of the file.
+        """
         storage_name = self.library_name.split(".")[-1]
         parts = module_key.split(".")[self.library_name.count(".") + 1 :]
         if self.modules[module_key].package:
@@ -138,7 +167,14 @@ class ModuleNames:
         return f"{alias}.{rest}" if rest else alias
 
     def require(self, module: str, name: str, alias: str | None) -> None:
-        """Remembers an import, each one once."""
+        """
+        Remembers an import, each one once.
+
+        Args:
+            module: The python path of the module imported from.
+            name: The imported name.
+            alias: The alias of the name, None if it is imported by its name.
+        """
         if (module, name, alias) not in self.imports:
             self.imports.append((module, name, alias))
 

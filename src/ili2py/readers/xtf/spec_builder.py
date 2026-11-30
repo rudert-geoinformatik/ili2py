@@ -109,7 +109,7 @@ class SpecBuilder(DefinitionSpecBuilder):
     def basket_attributes(self) -> list[FieldSpec]:
         """The XML attributes of a basket."""
 
-    # references.jinja2
+    # the module references
 
     def references(self) -> None:
         """
@@ -121,7 +121,7 @@ class SpecBuilder(DefinitionSpecBuilder):
         self.reference_classes(place)
         self.declare("XmlBlBoxType", place, kind="class", bases=["str"])
 
-    # xtf_opening.jinja2
+    # the module xtf_opening
 
     def transfer_metadata(self, name: str) -> PropertySpec:
         """

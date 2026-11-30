@@ -1,7 +1,7 @@
 """
 The specs of the definitions of a package or module: domain types, enumerations and the
-classes, structures and associations with their attributes (`definitions/*.jinja2`). See
-`spec_base` for how the builders stack.
+classes, structures and associations with their attributes. See `spec_base` for how the
+builders stack.
 """
 
 from abc import abstractmethod
@@ -20,7 +20,7 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
     tell it.
     """
 
-    # the docstrings the templates write, `macros/properties.jinja2`
+    # the docstrings of the properties, the rendered and the runtime classes tell the same
     CONSTRAINTS_DOC = (
         "Delivers the {kind} constraints applying to this object.\n\n"
         "Returns:\n"
@@ -85,14 +85,14 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
         """The python name of the field of an attribute."""
         return attribute.name
 
-    # docs and properties as the macros write them
+    # docs and properties
 
     @staticmethod
     def member_docstring(summary: str, section: str, members: str) -> str | None:
         """
-        The docstring of `macros/docs.jinja2` member_docstring, None if it is empty. It
-        starts and ends with a line break as the rendered one, otherwise `inspect.cleandoc`
-        would treat the section line as summary and dedent the members.
+        The docstring of a definition with a section listing its members, None if it is
+        empty. It starts and ends with a line break, otherwise `inspect.cleandoc` would take
+        the section line for the summary and dedent the members.
         """
         if not (summary or members):
             return None
@@ -157,7 +157,7 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
         )
         return properties
 
-    # module.jinja2, package_init.jinja2, definitions/all.jinja2
+    # packages and modules
 
     @classmethod
     def module_metadata(cls, container: Module) -> dict[str, Any]:
@@ -177,7 +177,7 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
         self.line_types(container.line_types, place)
         self.classes(container.classes, place, package_name)
 
-    # definitions/domain_types.jinja2
+    # domain types
 
     def domain_types(self, definitions: list[dict], place: Place) -> None:
         """
@@ -206,7 +206,7 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
                 *self.constraints_properties(definition, with_doc=False),
             ]
 
-    # definitions/enumerations.jinja2
+    # enumerations
 
     def enumerations(self, definitions: list[Enumeration], place: Place) -> None:
         """
@@ -264,7 +264,7 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
         """The python name of a member, a sub value `a.b` becomes `A_B`."""
         return value.upper().replace(".", "_")
 
-    # definitions/classes.jinja2
+    # classes, structures and associations
 
     def classes(self, definitions: list[Class], place: Place, package_name: str) -> None:
         """

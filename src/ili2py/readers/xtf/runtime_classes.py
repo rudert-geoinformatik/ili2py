@@ -178,7 +178,7 @@ class RuntimeClassFactory:
     def create_enum(
         self, spec: ClassSpec, name: str, bases: tuple, namespace: dict[str, Any]
     ) -> type:
-        """An enumeration as `definitions/enumerations.jinja2` renders it."""
+        """An enumeration as `enum.jinja2` of `writers.py.templates` renders it."""
 
         def body(enum_body: Any) -> None:
             for member in spec.members:

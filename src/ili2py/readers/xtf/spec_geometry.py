@@ -1,8 +1,6 @@
 """
 The specs of the geometry definitions, the coord types and the line types with their
-segments, polylines and surfaces (`definitions/coord_types.jinja2`,
-`definitions/line_types.jinja2` and `definitions/line_types/*.jinja2`). See `spec_base` for
-how the builders stack.
+segments, polylines and surfaces. See `spec_base` for how the builders stack.
 """
 
 from abc import abstractmethod
@@ -19,7 +17,7 @@ class GeometrySpecBuilder(BaseSpecBuilder):
     between the transfer versions, so the versions tell them (`surface_boundary`).
     """
 
-    # the remark of the arc classes, `definitions/coord_types.jinja2`
+    # the remark of the arc classes, written after their `Meta` (04b bug 14)
     ARC_REMARK = "This is an intermediate class which simplifies parsing of XTF later."
 
     @abstractmethod
@@ -33,13 +31,14 @@ class GeometrySpecBuilder(BaseSpecBuilder):
             The name of the class the surface field holds.
         """
 
-    # definitions/coord_types.jinja2
+    # coord types
 
     def coord_types(self, definitions: list[CoordType], place: Place) -> None:
         """
-        Four classes per coord type, as the template renders them: `<C>Type` holding the axes,
-        `<C>` the COORD itself, `<C>ARCType` and `<C>ARC` the end point of an arc. The arc
-        extends the axes, so a vertex answers the same whether it ends a straight or an arc.
+        Four classes per coord type, as the rendered library has them: `<C>Type` holding the
+        axes, `<C>` the COORD itself, `<C>ARCType` and `<C>ARC` the end point of an arc. The
+        arc extends the axes, so a vertex answers the same whether it ends a straight or an
+        arc.
 
         Args:
             definitions: The coord types.
@@ -132,7 +131,7 @@ class GeometrySpecBuilder(BaseSpecBuilder):
                 )
             ]
 
-    # definitions/line_types.jinja2 and definitions/line_types/*.jinja2
+    # line types
 
     def line_types(self, definitions: list[LineType], place: Place) -> None:
         """

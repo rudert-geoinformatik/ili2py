@@ -20,7 +20,11 @@ from ili2py.writers.py.tree_layout import ModuleNames, TreeLayout
 
 
 class Code(str):
-    """Source code, a literal writes it as it is instead of quoting it."""
+    """
+    Source code, a literal writes it as it is instead of quoting it. A name like
+    `INTERLIS.XmlDateTime` in the metadata of a field must stay a name, as a string it would
+    be a different thing altogether.
+    """
 
 
 class PythonLiteral:
@@ -65,7 +69,17 @@ class PythonLiteral:
 
     @classmethod
     def collection(cls, opening: str, closing: str, items: list[str]) -> str:
-        """A collection with one item per line, empty on one line."""
+        """
+        A collection with one item per line, empty on one line.
+
+        Args:
+            opening: The opening bracket.
+            closing: The closing bracket.
+            items: The sources of the items, they may span several lines.
+
+        Returns:
+            The source.
+        """
         if not items:
             return opening + closing
         lines = [cls.INDENT + item.replace("\n", "\n" + cls.INDENT) + "," for item in items]
@@ -73,7 +87,16 @@ class PythonLiteral:
 
     @staticmethod
     def string(value: str) -> str:
-        """A string in double quotes as the templates write it, if it holds none itself."""
+        """
+        A string in double quotes as black likes it, `repr` would give single ones. A string
+        holding a double quote keeps what `repr` gives, it knows best how to escape it.
+
+        Args:
+            value: The string.
+
+        Returns:
+            The source.
+        """
         source = repr(value)
         if source.startswith("'") and '"' not in value:
             return '"' + source[1:-1].replace("\\'", "'") + '"'
@@ -81,13 +104,25 @@ class PythonLiteral:
 
     @staticmethod
     def docstring(text: str) -> str:
-        """A docstring of the text, it is written as it is."""
+        """
+        A docstring of the text. The text is written as it is, the specs bring the line
+        breaks the docstring needs.
+
+        Args:
+            text: The text.
+
+        Returns:
+            The source.
+        """
         return f'"""{text}"""'
 
 
 class SpecRenderer:
     """
-    Renders the modules of a library from its specs.
+    Renders the modules of a library from its specs. It does not know a thing about
+    INTERLIS: the specs know the classes, the layout knows the names and the imports, the
+    templates know what a class of a spec kind looks like. The renderer only brings them
+    together.
 
     Usage:
         builder = Ili24SpecBuilder(library)
@@ -103,14 +138,15 @@ class SpecRenderer:
     TEMPLATES = Path(__file__).parent / "templates"
 
     # the template of each spec kind, they share the parts of a class body
-    # (`macros/class_body.jinja2`)
+    # (`macros/class_body.jinja2`), as `RuntimeClassFactory.ACCESS` maps the access of a spec
     KIND_TEMPLATES = {
         "dataclass": "dataclass.jinja2",
         "enum": "enum.jinja2",
         "class": "class.jinja2",
     }
 
-    # what the rendered code uses besides the library, imported where it is used
+    # what the rendered code uses besides the library, a module imports only what its source
+    # uses (`python_imports`)
     PYTHON_IMPORTS = {
         "Iterator": "collections.abc",
         "dataclass": "dataclasses",
@@ -200,7 +236,14 @@ class SpecRenderer:
         )
 
     def render_convertable_types(self) -> str:
-        """The module listing the domain types which need a converter, and the models."""
+        """
+        The module listing the domain types which need a converter, and the models. A reader
+        of the library registers the converters from it, so xsdata reads a domain type as
+        its python type.
+
+        Returns:
+            The source.
+        """
         imports: list[str] = []
         names_of: dict[str, list[str]] = {}
         for kind, keys in self.special_types.items():
@@ -224,7 +267,16 @@ class SpecRenderer:
 
     @classmethod
     def python_imports(cls, source: str) -> list[str]:
-        """The imports of the python names the source uses."""
+        """
+        The imports of the python names the source uses. A name is found as a whole word, a
+        false hit in a docstring costs an unused import only, autoflake takes it away.
+
+        Args:
+            source: The source of the classes of a module.
+
+        Returns:
+            The import statements, one per module.
+        """
         used: dict[str, list[str]] = {}
         for name, module in cls.PYTHON_IMPORTS.items():
             if re.search(rf"\b{name}\b", source):
@@ -276,6 +328,14 @@ class SpecRenderer:
         """
         A field with its annotation and metadata as the module writes them. The class body
         evaluates them, so a nested class is named by its name.
+
+        Args:
+            field_spec: The spec of the field.
+            spec: The spec of the class the field belongs to.
+            names: The names of the module the class is rendered in.
+
+        Returns:
+            The spec, the annotation and the metadata of the field.
         """
         metadata = field_spec.metadata(
             lambda expression: Code(names.fill(expression, spec.key))
@@ -284,7 +344,16 @@ class SpecRenderer:
 
     @staticmethod
     def property_value(spec: PropertySpec) -> Any:
-        """What a property returns, the values of the fields if it names some."""
+        """
+        What a property returns, the values of the fields if it names some. The runtime
+        reads the fields by `getattr`, the rendered code has to write the reading out.
+
+        Args:
+            spec: The spec of the property.
+
+        Returns:
+            The value as a literal takes it.
+        """
         if spec.attributes is None:
             return spec.value
         return [Code(f'("{name}", self.{name})') for name in spec.attributes]

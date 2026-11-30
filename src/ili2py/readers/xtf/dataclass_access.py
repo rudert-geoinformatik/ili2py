@@ -1,7 +1,7 @@
 """
 The geometry access (`access`) of the geometry dataclasses built at runtime
 (`readers.xtf.runtime`). The rendered classes get the same methods written into their source
-(`macros/geometry.jinja2` of the templates), they must not depend on ili2py. The runtime
+(`macros/access.jinja2` of `writers.py.templates`), they must not depend on ili2py. The runtime
 classes are built by ili2py anyway, so they simply inherit them.
 
 Each class here knows only the field names of the dataclass it is mixed into, the XML names

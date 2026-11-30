@@ -52,11 +52,23 @@ def prepare_library(library: Library, index: Index) -> tuple[Library, type[SpecB
 def create_python_classes(
     library: Library, index: Index, output_path: str, beautify: bool = True
 ):
+    """
+    Renders the python library of an IMD, what `ili2py python-classes` does. The specs come
+    from the builder of the INTERLIS version, the very same the runtime classes are built of
+    (`readers.xtf.runtime`).
+
+    Args:
+        library: The library of the IMD.
+        index: The index of the IMD.
+        output_path: The folder the library folder is written to.
+        beautify: If the files are cleaned and formatted (autoflake, isort, black).
+    """
     library, builder_class = prepare_library(library, index)
     reader_classes(builder_class(library), output_path, beautify=beautify)
 
 
 def library_storage_name(library_name: str) -> str:
+    """The folder of a library, the last part of its dotted name."""
     return library_name.split(".")[-1]
 
 
@@ -85,6 +97,14 @@ def reader_classes(builder: SpecBuilder, output_path: str, beautify: bool = True
 
 
 def beautify_files(py_files: list[Path]):
+    """
+    Cleans and formats the rendered files one by one: autoflake takes the unused imports
+    away, isort sorts the rest and black gives the shape. The templates write generously,
+    these three tidy up behind them.
+
+    Args:
+        py_files: The files to beautify.
+    """
     mode = black.FileMode(line_length=79)
     for file_path in py_files:
         code = file_path.read_text(encoding="utf-8")

@@ -171,8 +171,8 @@ class BaseSpecBuilder(ABC):
 
     def module_scope(self, container: Module, with_interlis: bool) -> Scope:
         """
-        The names a rendered module or package sees by its imports, in the order of the
-        imports (`macros/imports.jinja2`), a later import shadows an earlier one.
+        The names a rendered module or package sees by the imports the structure lists for
+        it (`python_structure`), in their order, a later import shadows an earlier one.
         """
         scope = Scope()
         for name in self.reference_names:
@@ -313,13 +313,14 @@ class BaseSpecBuilder(ABC):
         visit(tree)
         return chains
 
-    # metadata as the macros write it
+    # docs and metadata
 
     @staticmethod
     def docstring(lines: list[str]) -> str | None:
         """
-        The docstring of `macros/docs.jinja2` docstring, None without lines. It starts and
-        ends with a line break as the rendered one.
+        The docstring of documentation lines, None without lines. It starts and ends with a
+        line break, the rendered libraries always had it that way and the switch to the specs
+        should not change them.
         """
         return "\n" + "\n".join(lines) + "\n" if lines else None
 
