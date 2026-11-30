@@ -379,5 +379,6 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
                 "point_like": attribute.geometric_is_point_like,
                 "line_like": attribute.geometric_is_line_like,
                 "polygon_like": attribute.geometric_is_polygon_like,
+                "arcs": attribute.geometric_arcs,
             },
         )

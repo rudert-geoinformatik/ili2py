@@ -83,7 +83,7 @@ class FieldSpec:
         interlis: The interlis metadata of the field (oid, type restrictions, reference
             targets), for consumers of the classes.
         geometric: What the field holds of geometry (is_geometric, multi, point_like,
-            line_like, polygon_like), the compact geometry reading relies on it.
+            line_like, polygon_like, arcs), the compact geometry reading relies on it.
     """
 
     name: str
