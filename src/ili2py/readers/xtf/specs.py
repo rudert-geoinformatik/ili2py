@@ -16,27 +16,33 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-# a class referenced by its key, see the module docstring
-KEY_PATTERN = re.compile(r"\{([^{}]+)\}")
 
-
-def fill_keys(expression: str, name_of: Callable[[str], str]) -> str:
+class KeyExpression:
     """
-    Writes the names of a layout into an expression of a spec.
-
-    Args:
-        expression: The expression with keys in braces.
-        name_of: Gives the name of a key in the layout.
-
-    Returns:
-        The expression with names instead of keys.
+    An expression of a spec naming classes by their keys in braces, see the module docstring.
     """
-    return KEY_PATTERN.sub(lambda match: name_of(match.group(1)), expression)
 
+    # a class referenced by its key
+    PATTERN = re.compile(r"\{([^{}]+)\}")
 
-def keys_of(expression: str) -> list[str]:
-    """The keys an expression of a spec references."""
-    return KEY_PATTERN.findall(expression)
+    @classmethod
+    def fill(cls, expression: str, name_of: Callable[[str], str]) -> str:
+        """
+        Writes the names of a layout into an expression of a spec.
+
+        Args:
+            expression: The expression with keys in braces.
+            name_of: Gives the name of a key in the layout.
+
+        Returns:
+            The expression with names instead of keys.
+        """
+        return cls.PATTERN.sub(lambda match: name_of(match.group(1)), expression)
+
+    @classmethod
+    def keys(cls, expression: str) -> list[str]:
+        """The keys an expression of a spec references."""
+        return cls.PATTERN.findall(expression)
 
 
 @dataclass(frozen=True)
@@ -267,4 +273,4 @@ class ClassSpec:
         expressions = self.bases + [
             choice.type_name for spec in self.fields for choice in spec.choices
         ]
-        return [key for expression in expressions for key in keys_of(expression)]
+        return [key for expression in expressions for key in KeyExpression.keys(expression)]

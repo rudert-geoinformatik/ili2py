@@ -10,22 +10,17 @@ A class is found by its key, the python path it has in the rendered library: wha
 library offers as `from oereb.GeometryCHLV95_V1 import Line` is
 `library.classes["oereb.GeometryCHLV95_V1.Line"]` at runtime, `Line.Segment` is
 `library.classes["oereb.GeometryCHLV95_V1.Line.Segment"]`. The class name is the slug of the
-key, so it is unique in the flat module.
+key, so it is unique in the flat module. How a spec becomes a class is the business of
+`runtime_classes.RuntimeClassFactory`.
 """
 
-import copy
-import re
 import sys
-import types
-from abc import ABC
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import make_dataclass
-from enum import Enum
 from io import TextIOBase
 from pathlib import Path
 from types import ModuleType
-from typing import IO, Any, Union
+from typing import IO, Any
 
 from xsdata.formats.converter import Converter
 
@@ -35,38 +30,15 @@ from ili2py.readers.interlis_24.ilismeta16.xsdata import Imd16Reader
 from ili2py.readers.interlis_24.xtf.spec_builder import Ili24SpecBuilder
 from ili2py.readers.xtf.backend import XtfBackend
 from ili2py.readers.xtf.converters import registered_types
-from ili2py.readers.xtf.dataclass_access import (
-    ArcAccess,
-    AxesAccess,
-    CoordDataclassAccess,
-    MultiPolylineDataclassAccess,
-    MultiSurfaceDataclassAccess,
-    PolylineDataclassAccess,
-    SegmentAccess,
-    SurfaceDataclassAccess,
-)
+from ili2py.readers.xtf.runtime_classes import RuntimeClassFactory
 from ili2py.readers.xtf.spec_builder import SpecBuilder
-from ili2py.readers.xtf.specs import ClassSpec, FieldSpec, PropertySpec, fill_keys
+from ili2py.readers.xtf.specs import ClassSpec
 from ili2py.readers.xtf.xsdata_backend import XsdataBackend
 from ili2py.writers.helpers import handle_model_versions
 from ili2py.writers.py.python_structure import Library
 from ili2py.writers.py.render import prepare_library
 
 PREFIX = "ili2py"
-
-
-def slug(key: str) -> str:
-    """
-    Derives the class name of a key.
-
-    Args:
-        key: The key, e.g. 'oereb.GeometryCHLV95_V1.Line.Segment'.
-
-    Returns:
-        A valid python name, e.g. 'oereb_GeometryCHLV95_V1_Line_Segment'.
-    """
-    name = re.sub(r"\W", "_", key)
-    return f"_{name}" if name[0].isdigit() else name
 
 
 class RuntimeLibrary:
@@ -95,27 +67,8 @@ class RuntimeLibrary:
         oids: The key of the class an INTERLIS element is built as, key is the tid.
         module_name: The name of the module the classes are registered in.
         module: The module the classes are registered in.
+        factory: Creates the classes in the module.
     """
-
-    ACCESS: dict[str, type] = {
-        "axes": AxesAccess,
-        "arc": ArcAccess,
-        "coord": CoordDataclassAccess,
-        "segment": SegmentAccess,
-        "polyline": PolylineDataclassAccess,
-        "surface": SurfaceDataclassAccess,
-        "multi_polyline": MultiPolylineDataclassAccess,
-        "multi_surface": MultiSurfaceDataclassAccess,
-    }
-
-    # what the rendered modules import and the annotations of the specs use
-    MODULE_NAMES: dict[str, Any] = {
-        "Any": Any,
-        "Union": Union,
-        "Iterator": Iterator,
-        "Enum": Enum,
-        "ABC": ABC,
-    }
 
     def __init__(self, library: Library, index: Index):
         """
@@ -131,11 +84,10 @@ class RuntimeLibrary:
         self.special_types = [
             key for keys in self.builder.special_types.values() for key in keys
         ]
-        self.names = self.flat_names(self.specs)
+        self.names = RuntimeClassFactory.flat_names(self.specs)
         self.oids = {spec.oid: spec.key for spec in self.specs.values() if spec.oid}
-        self.module_name = f"{PREFIX}_runtime_{slug(self.library.name)}"
-        self.classes: dict[str, type] = {}
-        self.module = self.new_module()
+        self.module_name = f"{PREFIX}_runtime_{RuntimeClassFactory.slug(self.library.name)}"
+        self.reset()
         self._building: set[str] = set()
 
     @classmethod
@@ -155,7 +107,9 @@ class RuntimeLibrary:
         metamodel = Imd16Reader().read(str(imd_path))
         index = Index(metamodel.datasection)
         library = Library.from_imd(
-            metamodel.datasection.ModelData, index, name or slug(index.root_model)
+            metamodel.datasection.ModelData,
+            index,
+            name or RuntimeClassFactory.slug(index.root_model),
         )
         return cls(library, index)
 
@@ -178,24 +132,6 @@ class RuntimeLibrary:
             if builder_class.builds(ili_version):
                 return builder_class
         raise ValueError(f"ili version '{ili_version}' not supported")
-
-    @staticmethod
-    def flat_names(specs: dict[str, ClassSpec]) -> dict[str, str]:
-        """
-        The class names in the flat module, the slug of the key. Two keys with the same slug
-        (`a_b.c` and `a.b_c`) get a number, in the order of the specs.
-        """
-        names: dict[str, str] = {}
-        used: set[str] = set()
-        for key in specs:
-            name = slug(key)
-            candidate, number = name, 1
-            while candidate in used:
-                number += 1
-                candidate = f"{name}_{number}"
-            used.add(candidate)
-            names[key] = candidate
-        return names
 
     @property
     def name(self) -> str:
@@ -258,8 +194,7 @@ class RuntimeLibrary:
                 self.ensure(key)
         except Exception:
             self.unload()
-            self.classes = {}
-            self.module = self.new_module()
+            self.reset()
             raise
         return self
 
@@ -271,9 +206,15 @@ class RuntimeLibrary:
     def new_module(self) -> ModuleType:
         """The empty module of the classes, with what the annotations and backends need."""
         module = ModuleType(self.module_name)
-        module.__dict__.update(self.MODULE_NAMES)
+        module.__dict__.update(RuntimeClassFactory.MODULE_NAMES)
         module.registered_converters = self.registered_converters  # type: ignore[attr-defined]
         return module
+
+    def reset(self) -> None:
+        """Forgets the classes built so far, the next build starts in a fresh module."""
+        self.classes: dict[str, type] = {}
+        self.module = self.new_module()
+        self.factory = RuntimeClassFactory(self.module, self.names)
 
     @contextmanager
     def registered_converters(
@@ -322,16 +263,6 @@ class RuntimeLibrary:
         self.build()
         (backend or XsdataBackend()).write(transfer, out, ns_map)
 
-    # the flat layout
-
-    def annotate(self, expression: str) -> str:
-        """The expression of a spec with the flat class names."""
-        return fill_keys(expression, lambda key: self.names[key])
-
-    def evaluate(self, expression: str) -> Any:
-        """The object an expression of a spec stands for, in the flat module."""
-        return eval(self.annotate(expression), self.module.__dict__)  # nosec B307
-
     # building
 
     def ensure(self, key: str) -> type:
@@ -358,99 +289,9 @@ class RuntimeLibrary:
             for dependency in spec.dependencies():
                 if dependency in self.specs:
                     self.ensure(dependency)
-            created = self.create(spec)
+            created = self.factory.create(spec)
         finally:
             self._building.discard(key)
         setattr(self.module, created.__name__, created)
         self.classes[key] = created
         return created
-
-    def create(self, spec: ClassSpec) -> type:
-        """
-        Creates the class of a spec: a dataclass, an enumeration or a plain class.
-
-        Args:
-            spec: The spec.
-
-        Returns:
-            The class, not registered yet.
-        """
-        name = self.names[spec.key]
-        namespace: dict[str, Any] = {"__module__": self.module_name, "__qualname__": name}
-        namespace |= spec.class_variables
-        if spec.doc is not None:
-            namespace["__doc__"] = spec.doc
-        if spec.meta is not None:
-            meta_namespace = {"__module__": self.module_name, "__qualname__": f"{name}.Meta"}
-            namespace["Meta"] = type("Meta", (), meta_namespace | spec.meta)
-        for property_spec in spec.properties:
-            namespace[property_spec.name] = self.build_property(property_spec)
-        bases = tuple(self.evaluate(base) for base in spec.bases)
-        if spec.access:
-            # the access is written into the body of the rendered class, so it goes first
-            bases = (self.ACCESS[spec.access], *bases)
-        if spec.kind == "enum":
-            return self.create_enum(spec, name, bases, namespace)
-        if spec.kind == "class":
-            return types.new_class(name, bases, exec_body=lambda body: body.update(namespace))
-        return make_dataclass(
-            name,
-            self.dataclass_fields(spec.fields),
-            bases=bases,
-            namespace=namespace,
-            module=self.module_name,
-        )
-
-    def dataclass_fields(self, fields: list[FieldSpec]) -> list[tuple[str, str, Any]]:
-        # a name defined twice keeps its position and gets the last definition, as in a class
-        # body (e.g. an attribute named like the TID field)
-        unique_fields: dict[str, FieldSpec] = {}
-        for field_spec in fields:
-            unique_fields[field_spec.name] = field_spec
-        return [
-            field_spec.build(self.annotate, self.evaluate)
-            for field_spec in unique_fields.values()
-        ]
-
-    def create_enum(
-        self, spec: ClassSpec, name: str, bases: tuple, namespace: dict[str, Any]
-    ) -> type:
-        """An enumeration as `definitions/enumerations.jinja2` renders it."""
-
-        def body(enum_body: Any) -> None:
-            for member in spec.members:
-                enum_body[member.name] = (member.value, member.translations)
-            enum_body["__new__"] = self.new_member
-            for item, value in namespace.items():
-                enum_body[item] = value
-
-        return types.new_class(name, bases, exec_body=body)
-
-    @staticmethod
-    def new_member(cls: type, value: str, translations: dict[str, str]) -> Any:
-        # the value stays the plain XTF value, translations are attached to each member
-        member: Any = str.__new__(cls, value)
-        member._value_ = value
-        member.translations = translations
-        return member
-
-    @staticmethod
-    def build_property(spec: PropertySpec) -> property:
-        """
-        The property of a spec. The rendered class writes the value as literal, so every
-        call gives a fresh copy here as well.
-        """
-        fget: Callable[[Any], Any]
-        if spec.attributes is not None:
-            attributes = list(spec.attributes)
-
-            def fget(obj: Any) -> Any:
-                return [(attribute, getattr(obj, attribute)) for attribute in attributes]
-
-        else:
-            value = spec.value
-
-            def fget(obj: Any) -> Any:
-                return copy.deepcopy(value)
-
-        return property(fget, doc=spec.doc)

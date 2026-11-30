@@ -1,0 +1,324 @@
+"""
+The specs of the definitions of a package or module: domain types, enumerations and the
+classes, structures and associations with their attributes (`definitions/*.jinja2`). See
+`spec_base` for how the builders stack.
+"""
+
+from abc import abstractmethod
+from typing import Any
+
+from ili2py.readers.xtf.spec_base import Place
+from ili2py.readers.xtf.spec_geometry import GeometrySpecBuilder
+from ili2py.readers.xtf.specs import ClassSpec, FieldSpec, MemberSpec, PropertySpec
+from ili2py.writers.py.python_structure import Attribute, Class, Enumeration, Module
+
+
+class DefinitionSpecBuilder(GeometrySpecBuilder):
+    """
+    Builds the definitions in the order they depend on each other. How the objects and
+    attributes are written in the XTF differs between the transfer versions, the versions
+    tell it.
+    """
+
+    # the docstrings the templates write, `macros/properties.jinja2`
+    CONSTRAINTS_DOC = (
+        "Delivers the {kind} constraints applying to this object.\n\n"
+        "Returns:\n"
+        "    The list of constraints as dict. They can be deserialized with the\n"
+        "    corresponding classes."
+    )
+    GEOM_VALUES_DOC = (
+        "Gives back a list of tuples which contain the name of the attribute and\n"
+        "the corresponding value for {kind} like geometries.\n\n"
+        "Returns:\n"
+        "    Tuple, first element is the attribute name, second the geometry value."
+    )
+    GEOM_ATTRIBUTES_DOC = (
+        "Delivers a list of attributes names which contain geometric information.\n\n"
+        "Returns:\n"
+        "    The list of geometry attribute names. Empty list when no geometry attributes "
+        "at this class."
+    )
+    CONSTRAINT_KINDS = ["existence", "set", "simple", "unique"]
+
+    # where the XTF of the transfer versions differs
+
+    @abstractmethod
+    def member_value(self, enumeration: Enumeration, value: str) -> str:
+        """The value of an enumeration member in the XTF."""
+
+    @abstractmethod
+    def class_meta(self, definition: Class, package_name: str) -> dict[str, str]:
+        """The `Meta` of a class, structure or association."""
+
+    @abstractmethod
+    def tid_field(
+        self, name: str | None, annotation: str, interlis: dict[str, Any]
+    ) -> FieldSpec:
+        """
+        The TID of an object.
+
+        Args:
+            name: The python name, None for the default of the transfer version.
+            annotation: The type of the TID.
+            interlis: The interlis metadata.
+        """
+
+    @abstractmethod
+    def attribute_xml(self, attribute: Attribute) -> tuple[str, str, str | None]:
+        """
+        How an attribute is written in the XTF.
+
+        Returns:
+            The xsdata type, the namespace and the tag (None if it is the field name).
+        """
+
+    def transfer_attributes(self, definition: Class) -> list[FieldSpec]:
+        """XML attributes of the objects besides the TID, none by default."""
+        return []
+
+    def attribute_types(self, attribute: Attribute) -> list[str]:
+        """The types of the values of an attribute as the rendered code names them."""
+        return attribute.types
+
+    def field_name(self, attribute: Attribute) -> str:
+        """The python name of the field of an attribute."""
+        return attribute.name
+
+    # docs and properties as the macros write them
+
+    @staticmethod
+    def member_docstring(summary: str, section: str, members: str) -> str | None:
+        """
+        The docstring of `macros/docs.jinja2` member_docstring, None if it is empty. It
+        starts and ends with a line break as the rendered one, otherwise `inspect.cleandoc`
+        would treat the section line as summary and dedent the members.
+        """
+        if not (summary or members):
+            return None
+        lines = [summary] if summary else []
+        if summary and members:
+            lines.append("")
+        if members:
+            lines.append(f"{section}:")
+            lines += [f"    {line}" if line.strip() else line for line in members.split("\n")]
+        return "\n" + "\n".join(lines) + "\n"
+
+    def constraints_properties(self, definition: Any, with_doc: bool = True) -> list:
+        """The four constraint properties, of a class or of a domain type (a dict)."""
+
+        def constraints(kind: str) -> Any:
+            name = f"{kind}_constraints"
+            if isinstance(definition, dict):
+                return definition[name]
+            return getattr(definition, name)
+
+        return [
+            PropertySpec(
+                f"{kind}_constraints",
+                constraints(kind),
+                self.CONSTRAINTS_DOC.format(kind=kind) if with_doc else None,
+            )
+            for kind in self.CONSTRAINT_KINDS
+        ]
+
+    def geom_properties(self, definition: Class) -> list[PropertySpec]:
+        properties = [
+            PropertySpec(
+                f"geom_{kind}_like_attribute_values",
+                doc=self.GEOM_VALUES_DOC.format(kind=kind),
+                attributes=[
+                    attribute.name
+                    for attribute in getattr(definition, f"geom_{kind}_like_attributes")
+                ],
+            )
+            for kind in ["point", "line", "polygon"]
+        ]
+        properties.append(
+            PropertySpec(
+                "geom_attributes",
+                [attribute.name for attribute in definition.geom_attributes],
+                self.GEOM_ATTRIBUTES_DOC,
+            )
+        )
+        return properties
+
+    # module.jinja2, package_init.jinja2, definitions/all.jinja2
+
+    def all_definitions(self, container: Module, place: Place, package_name: str) -> None:
+        """The definitions of a package or module, in the order they depend on each other."""
+        self.domain_types(container.type_definitions, place)
+        self.enumerations(container.enumerations, place)
+        self.coord_types(container.coord_types, place)
+        self.line_types(container.line_types, place)
+        self.classes(container.classes, place, package_name)
+
+    # definitions/domain_types.jinja2
+
+    def domain_types(self, definitions: list[dict], place: Place) -> None:
+        for definition in definitions:
+            spec, _ = self.declare(
+                definition["name"],
+                place,
+                kind="class",
+                oid=definition["oid"],
+                bases=[definition["reference"]] if definition["reference"] else [],
+            )
+            spec.properties = [
+                self.metadata_property(
+                    oid=definition["oid"],
+                    meta_attributes={},
+                    type_restrictions=definition["restrictions"],
+                    translations=definition["translations"],
+                ),
+                *self.constraints_properties(definition, with_doc=False),
+            ]
+
+    # definitions/enumerations.jinja2
+
+    def enumerations(self, definitions: list[Enumeration], place: Place) -> None:
+        for enumeration in definitions:
+            members = "\n".join(
+                f"{self.member_name(value)}: {' '.join(doc)}"
+                for value, doc in enumeration.value_docs.items()
+            ).strip()
+            spec, _ = self.declare(
+                enumeration.name,
+                place,
+                kind="enum",
+                oid=enumeration.identifier,
+                bases=["str", "Enum"],
+                doc=self.member_docstring("\n".join(enumeration.doc), "Attributes", members),
+            )
+            spec.members = [
+                MemberSpec(
+                    self.member_name(value),
+                    self.member_value(enumeration, value),
+                    enumeration.value_translations.get(value, {}),
+                    " ".join(enumeration.value_docs[value])
+                    if value in enumeration.value_docs
+                    else None,
+                )
+                for value in enumeration.values
+            ]
+            spec.properties = [
+                PropertySpec(
+                    "metadata",
+                    {
+                        "ili2py": {},
+                        "interlis": {
+                            "oid": enumeration.identifier,
+                            "kind": "Enumeration",
+                            "meta_attributes": self.meta_attributes(
+                                enumeration.meta_attributes
+                            ),
+                            "translations": enumeration.translations,
+                        },
+                    },
+                )
+            ]
+
+    @staticmethod
+    def member_name(value: str) -> str:
+        return value.upper().replace(".", "_")
+
+    # definitions/classes.jinja2
+
+    def classes(self, definitions: list[Class], place: Place, package_name: str) -> None:
+        for class_definition in definitions:
+            self.class_spec(class_definition, place, package_name)
+
+    def class_spec(self, definition: Class, place: Place, package_name: str) -> ClassSpec:
+        if definition.super_class:
+            bases = [definition.super_class]
+        elif definition.abstract:
+            bases = ["ABC"]
+        else:
+            bases = []
+        members = "\n".join(
+            f"{attribute.name}: {' '.join(attribute.doc)}"
+            for attribute in definition.attributes
+            if attribute.doc
+        ).strip()
+        spec, body = self.declare(
+            definition.name,
+            place,
+            oid=definition.identifier,
+            bases=bases,
+            meta=self.class_meta(definition, package_name),
+            doc=self.member_docstring(" ".join(definition.doc), "Attributes", members),
+        )
+        for attribute in definition.attributes:
+            if attribute.enumeration:
+                self.enumerations([attribute.enumeration], body)
+            if attribute.line_type:
+                self.line_types([attribute.line_type], body)
+            if attribute.type_related_type_class:
+                self.classes([attribute.type_related_type_class], body, package_name)
+        spec.fields = self.object_fields(definition) + [
+            self.attribute_field(attribute) for attribute in definition.attributes
+        ]
+        spec.properties = [
+            self.metadata_property(
+                oid=definition.identifier,
+                kind=str(definition.kind),
+                meta_attributes=self.meta_attributes(definition.meta_attributes),
+                translations=definition.translations,
+            ),
+            *self.constraints_properties(definition),
+            *self.geom_properties(definition),
+        ]
+        return spec
+
+    def object_fields(self, definition: Class) -> list[FieldSpec]:
+        """The TID and the further XML attributes of the objects of a class."""
+        fields = []
+        if definition.oid:
+            fields.append(
+                self.tid_field(
+                    definition.oid.name,
+                    f"{' | '.join(definition.oid.types)} | None",
+                    {
+                        "meta_attributes": {},
+                        "type_restrictions": definition.oid.type_restrictions,
+                        "translations": definition.oid.translations,
+                    },
+                )
+            )
+        elif definition.kind == "Class":
+            fields.append(
+                self.tid_field(
+                    None,
+                    "str | None",
+                    {"meta_attributes": {}, "type_restrictions": None, "translations": {}},
+                )
+            )
+        return fields + self.transfer_attributes(definition)
+
+    def attribute_field(self, attribute: Attribute) -> FieldSpec:
+        types = " | ".join(self.attribute_types(attribute))
+        xml_type, namespace, tag = self.attribute_xml(attribute)
+        interlis: dict[str, Any] = {
+            "oid": attribute.identifier,
+            "meta_attributes": self.meta_attributes(attribute.meta_attributes),
+            "type_restrictions": attribute.type_restrictions,
+            "translations": attribute.translations,
+        }
+        if attribute.reference_targets:
+            interlis["reference_targets"] = attribute.reference_targets
+        return FieldSpec(
+            self.field_name(attribute),
+            f"list[{types}]" if attribute.is_list_type else f"{types} | None",
+            xml_type,
+            tag,
+            namespace,
+            multiple=attribute.is_list_type,
+            interlis=interlis,
+            geometric={
+                "is_geometric": attribute.geometric,
+                "multi": attribute.geometric_multi,
+                "point_like": attribute.geometric_is_point_like,
+                "line_like": attribute.geometric_is_line_like,
+                "polygon_like": attribute.geometric_is_polygon_like,
+            },
+        )

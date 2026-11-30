@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from ili2py.readers.xtf.runtime import RuntimeLibrary, slug
+from ili2py.readers.xtf.runtime import RuntimeLibrary
+from ili2py.readers.xtf.runtime_classes import RuntimeClassFactory
 from ili2py.readers.xtf.xsdata_backend import XsdataBackend
 
 from .helpers import find_xtf, generate_library, imported_library, xtf_header
@@ -60,7 +61,7 @@ def test_registry(resource_path_root):
     with RuntimeLibrary.from_imd(imd, "runtime_registry") as runtime:
         for key, built in runtime.classes.items():
             # the key is the python path in the rendered library, the name its slug
-            assert built.__name__ == slug(key)
+            assert built.__name__ == RuntimeClassFactory.slug(key)
             assert getattr(runtime.module, built.__name__) is built
         tid = "SZ_Lebensraum_Fisch_V2.Metadaten.Datenstand"
         datenstand = runtime.classes[f"runtime_registry.{tid}"]

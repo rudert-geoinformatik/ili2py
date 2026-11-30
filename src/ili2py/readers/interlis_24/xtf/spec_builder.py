@@ -5,7 +5,8 @@ The class specs of INTERLIS 2.4, see `readers.xtf.spec_builder`.
 from typing import Any
 
 from ili2py.interfaces.interlis import interlis_24
-from ili2py.readers.xtf.spec_builder import Place, SpecBuilder
+from ili2py.readers.xtf.spec_base import Place
+from ili2py.readers.xtf.spec_builder import SpecBuilder
 from ili2py.readers.xtf.specs import ChoiceSpec, ClassSpec, FieldSpec
 from ili2py.writers.py.python_structure import (
     Attribute,
