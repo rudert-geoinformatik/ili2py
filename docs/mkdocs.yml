@@ -11,6 +11,7 @@ nav:
       - "Get started": user_guide/start.md
       - "Diagrams": user_guide/diagram.md
       - "Python Classes": user_guide/python_classes.md
+      - "Runtime Classes": user_guide/runtime_classes.md
       - "CLI Reference": user_guide/cli-reference.md
       - "CLI Binary usage": user_guide/cli-binary.md
   - "Feature Status":

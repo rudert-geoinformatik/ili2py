@@ -153,7 +153,7 @@ own reader optimized for your own needs
 | `ili2py.readers.xtf.xsdata_backend`  | `XsdataBackend`, the backend based on [xsdata](https://xsdata.readthedocs.io) and lxml        |
 | `ili2py.readers.xtf.converters`      | `registered_converters`, registers the types of the library which xsdata does not know       |
 | `ili2py.readers.xtf.geometry`        | the compact geometry types, see [Compact geometry](#compact-geometry)                         |
-| `ili2py.readers.xtf.access`          | the access to the geometry, the same compact or not, see [Geometry access](#geometry-access)  |
+| `ili2py.readers.xtf.access`          | the access to the geometry, the same compact or not, see [Geometry access](#geometry-access), and to the elements by their INTERLIS names, see [Access by INTERLIS name](#access-by-interlis-name) |
 | `ili2py.readers.xtf.geometry_parser` | the second pass building the compact geometry                                                 |
 | `ili2py.readers.xtf.backend`         | `XtfBackend`, the interface of a backend                                                      |
 
@@ -170,6 +170,34 @@ with open("written.xtf", "w", encoding="UTF-8") as out:
 
 It takes the xsdata configuration (`parser_config` / `serializer_config`) as optional argument, `write` also the
 namespace prefixes (`ns_map`, key `None` is the default namespace).
+
+!!! tip
+    The same classes can be built at runtime from the IMD, without generating a library first, see
+    [Runtime classes](runtime_classes.md).
+
+### Access by INTERLIS name
+
+A tool usually knows the INTERLIS names of the model, not the python classes. `TransferAccess`
+(`ili2py.readers.xtf.access`) finds the baskets and elements of a read transfer by these names. It works the same for
+the generated library and the [runtime classes](runtime_classes.md), both carry the INTERLIS name in their `metadata`:
+
+```python
+from ili2py.readers.xtf.access import TransferAccess
+
+access = TransferAccess(transfer)
+
+# the baskets of a topic, in the order of the transfer
+for basket in access.baskets("SZ_Waldreservate_V3.Stammdaten"):
+    print(basket.bid)
+
+# the elements of a class through all baskets
+for element in access.elements("SZ_Waldreservate_V3.Stammdaten.Katalogeintrag"):
+    print(element.tid)
+```
+
+As in INTERLIS, an element of an extending class is one of the extended class too. `Katalogeintrag` is abstract, asking
+for it gives the elements of the classes extending it (e.g. `Prioritaet`). With `exact=True` only the elements of the
+class itself count. `is_a(element, name)` asks the same for a single element.
 
 ### Registering the types of the library
 
