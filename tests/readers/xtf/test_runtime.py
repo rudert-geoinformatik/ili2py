@@ -2,6 +2,7 @@ import io
 import sys
 from collections.abc import Iterator
 from enum import Enum
+from pathlib import Path
 
 import pytest
 
@@ -18,6 +19,14 @@ def unbuilt_library(waldreservate_imd) -> Iterator[RuntimeLibrary]:
     library = RuntimeLibrary.from_imd(waldreservate_imd, "wald_unbuilt")
     yield library
     library.unload()
+
+
+@pytest.fixture(scope="module")
+def dmav_alles_library(resource_path_root) -> Iterator[RuntimeLibrary]:
+    # DMAV_Einzelobjekte_V1_1 has a line, a surface and a point, each in an attribute Geometrie
+    imd = Path(resource_path_root) / "models/DMAVTYM_Alles_V1_1/DMAVTYM_Alles_V1_1.imd"
+    with RuntimeLibrary.from_imd(imd, "dmav") as library:
+        yield library
 
 
 class TestSpecBuilderChoice:
@@ -126,6 +135,27 @@ class TestRuntimeLibrary:
         )
         assert isinstance(punkt, CoordAccess)
         assert punkt.coordinates == (2690000.0, 1210000.0)
+
+
+class TestGeometricMetadata:
+    @pytest.mark.parametrize(
+        "class_name, arcs",
+        [
+            # the line type extends the domain GeometryCHLV95_V2.Line, which allows arcs
+            ("Linienelement", True),
+            # its own SURFACE WITH (STRAIGHTS, ARCS)
+            ("Flaechenelement", True),
+            # a point has no line form at all
+            ("Punktelement", False),
+        ],
+    )
+    def test_the_field_tells_its_arcs(self, dmav_alles_library, class_name, arcs):
+        # the same flag the rendered classes write, so both tell the same
+        einzelobjekt = dmav_alles_library.class_of_oid(
+            f"DMAV_Einzelobjekte_V1_1.Einzelobjekte.{class_name}"
+        )
+        geometrie = einzelobjekt.__dataclass_fields__["Geometrie"]
+        assert geometrie.metadata["geometric"]["arcs"] is arcs
 
 
 class TestReadAndWrite:
