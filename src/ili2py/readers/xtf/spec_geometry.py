@@ -33,6 +33,15 @@ class GeometrySpecBuilder(BaseSpecBuilder):
     # definitions/coord_types.jinja2
 
     def coord_types(self, definitions: list[CoordType], place: Place) -> None:
+        """
+        Four classes per coord type, as the template renders them: `<C>Type` holding the axes,
+        `<C>` the COORD itself, `<C>ARCType` and `<C>ARC` the end point of an arc. The arc
+        extends the axes, so a vertex answers the same whether it ends a straight or an arc.
+
+        Args:
+            definitions: The coord types.
+            place: Where the classes are defined.
+        """
         namespace = self.geometry_namespace
         no_metadata: dict[str, Any] = {
             "meta_attributes": {},
@@ -119,6 +128,14 @@ class GeometrySpecBuilder(BaseSpecBuilder):
     # definitions/line_types.jinja2 and definitions/line_types/*.jinja2
 
     def line_types(self, definitions: list[LineType], place: Place) -> None:
+        """
+        The classes of the line types, each one tells its `metadata` (straights, arcs, max
+        overlap) so a value does not forget which LINE domain it belongs to.
+
+        Args:
+            definitions: The line types.
+            place: Where the classes are defined.
+        """
         for line_type in definitions:
             spec = self.line_type(line_type, place)
             if spec is None:
@@ -163,6 +180,17 @@ class GeometrySpecBuilder(BaseSpecBuilder):
         return None
 
     def segment(self, coord_type_name: str, place: Place) -> ClassSpec:
+        """
+        The `Segment` nested in a polyline, the vertices with straight and arc end points
+        mixed in the order of the XTF.
+
+        Args:
+            coord_type_name: The coord type of the vertices, `Any` if the model leaves it open.
+            place: The body of the polyline class.
+
+        Returns:
+            The spec of the segment.
+        """
         namespace = self.geometry_namespace
         if coord_type_name == "Any":
             coord_type, arc_type, vertex_types = "Any", "Any", "Any"
@@ -189,6 +217,18 @@ class GeometrySpecBuilder(BaseSpecBuilder):
     def polyline(
         self, class_name: str, coord_type_name: str, meta_attributes: dict, place: Place
     ) -> ClassSpec:
+        """
+        A POLYLINE or DIRECTED POLYLINE, it holds its `Segment` in the field `polyline`.
+
+        Args:
+            class_name: The name of the line type class.
+            coord_type_name: The coord type of the vertices.
+            meta_attributes: The meta attributes of the line attribute.
+            place: Where the class is defined.
+
+        Returns:
+            The spec of the polyline.
+        """
         namespace = self.geometry_namespace
         spec, body = self.declare(
             class_name, place, meta={"namespace": namespace}, access="polyline"
@@ -208,6 +248,19 @@ class GeometrySpecBuilder(BaseSpecBuilder):
     def surface(
         self, class_name: str, coord_type_name: str, meta_attributes: dict, place: Place
     ) -> ClassSpec:
+        """
+        A SURFACE or AREA, the classes down to its polylines are left to the transfer version
+        (`surface_boundary`).
+
+        Args:
+            class_name: The name of the line type class.
+            coord_type_name: The coord type of the vertices.
+            meta_attributes: The meta attributes of the line attribute.
+            place: Where the class is defined.
+
+        Returns:
+            The spec of the surface.
+        """
         namespace = self.geometry_namespace
         spec, body = self.declare(
             class_name, place, meta={"namespace": namespace}, access="surface"

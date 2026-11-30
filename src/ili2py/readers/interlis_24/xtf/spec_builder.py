@@ -97,6 +97,18 @@ class Ili24SpecBuilder(SpecBuilder):
     def multi_polyline(
         self, class_name: str, coord_type_name: str, meta_attributes: dict, place: Place
     ) -> ClassSpec:
+        """
+        A MULTIPOLYLINE, its `Polylines` hold one `Segment` per part.
+
+        Args:
+            class_name: The name of the line type class.
+            coord_type_name: The coord type of the vertices.
+            meta_attributes: The meta attributes of the line attribute.
+            place: Where the class is defined.
+
+        Returns:
+            The spec of the multi polyline.
+        """
         namespace = self.geometry_namespace
         spec, body = self.declare(
             class_name, place, meta={"namespace": namespace}, access="multi_polyline"
@@ -127,6 +139,19 @@ class Ili24SpecBuilder(SpecBuilder):
     def multi_surface(
         self, class_name: str, coord_type_name: str, meta_attributes: dict, place: Place
     ) -> ClassSpec:
+        """
+        A MULTISURFACE or MULTIAREA, its `Surfaces` hold one surface per part, each one with
+        the boundaries of `surface_boundary`.
+
+        Args:
+            class_name: The name of the line type class.
+            coord_type_name: The coord type of the vertices.
+            meta_attributes: The meta attributes of the line attribute.
+            place: Where the class is defined.
+
+        Returns:
+            The spec of the multi surface.
+        """
         namespace = self.geometry_namespace
         spec, body = self.declare(
             class_name, place, meta={"namespace": namespace}, access="multi_surface"

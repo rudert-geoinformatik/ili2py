@@ -93,6 +93,10 @@ class SpecBuilder(DefinitionSpecBuilder):
     # references.jinja2
 
     def references(self) -> None:
+        """
+        The module `references`, the classes every rendered module imports: references, OIDs
+        and the BLACKBOX types.
+        """
         scope = Scope()
         place = Place.module_level(f"{self.name}.references", scope)
         self.reference_classes(place)
@@ -101,11 +105,19 @@ class SpecBuilder(DefinitionSpecBuilder):
     # xtf_opening.jinja2
 
     def transfer_metadata(self, name: str) -> PropertySpec:
+        """
+        The `metadata` of a transfer element. It stands for no INTERLIS element, so it is
+        named by its XML name.
+        """
         return self.metadata_property(
             oid=self.transfer_name(name), kind=None, meta_attributes={}, translations={}
         )
 
     def xtf_opening(self) -> None:
+        """
+        The module `xtf_opening`: the transfer with its header and data section, the entry
+        point of reading. The data section offers the baskets of all topics as choices.
+        """
         scope = Scope()
         self.import_classes(scope, self.library.related_class_imports)
         place = Place.module_level(f"{self.name}.xtf_opening", scope)

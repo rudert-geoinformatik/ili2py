@@ -145,6 +145,7 @@ class RuntimeLibrary:
 
     @property
     def is_built(self) -> bool:
+        """If there is a class for every spec."""
         return len(self.classes) == len(self.specs)
 
     @property

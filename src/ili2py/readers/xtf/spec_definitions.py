@@ -123,6 +123,17 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
         ]
 
     def geom_properties(self, definition: Class) -> list[PropertySpec]:
+        """
+        The `geom_*` properties of a class. The rendered class lists the attributes in its
+        source, here the property is told the attribute names and looks the values up on the
+        object it is asked on.
+
+        Args:
+            definition: The class.
+
+        Returns:
+            The properties.
+        """
         properties = [
             PropertySpec(
                 f"geom_{kind}_like_attribute_values",
@@ -156,6 +167,14 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
     # definitions/domain_types.jinja2
 
     def domain_types(self, definitions: list[dict], place: Place) -> None:
+        """
+        The domain types, plain classes extending a python type (`str`, `int`, `float`) or
+        another domain type. They carry the restrictions and constraints of the domain.
+
+        Args:
+            definitions: The domain types as the structure prepares them.
+            place: Where the classes are defined.
+        """
         for definition in definitions:
             spec, _ = self.declare(
                 definition["name"],
@@ -177,6 +196,14 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
     # definitions/enumerations.jinja2
 
     def enumerations(self, definitions: list[Enumeration], place: Place) -> None:
+        """
+        The enumerations, one `str` enumeration each. The value of a member is the one of the
+        XTF, so xsdata reads and writes it as it is.
+
+        Args:
+            definitions: The enumerations.
+            place: Where the classes are defined.
+        """
         for enumeration in definitions:
             members = "\n".join(
                 f"{self.member_name(value)}: {' '.join(doc)}"
@@ -220,15 +247,37 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
 
     @staticmethod
     def member_name(value: str) -> str:
+        """The python name of a member, a sub value `a.b` becomes `A_B`."""
         return value.upper().replace(".", "_")
 
     # definitions/classes.jinja2
 
     def classes(self, definitions: list[Class], place: Place, package_name: str) -> None:
+        """
+        The classes, structures and associations, see `class_spec`.
+
+        Args:
+            definitions: The classes.
+            place: Where the classes are defined.
+            package_name: The name of the package (model) they belong to.
+        """
         for class_definition in definitions:
             self.class_spec(class_definition, place, package_name)
 
     def class_spec(self, definition: Class, place: Place, package_name: str) -> ClassSpec:
+        """
+        A class, structure or association. What an attribute brings along (its enumeration,
+        line type or structure) is nested in the class body, as the template does it, so the
+        fields find it by its short name.
+
+        Args:
+            definition: The class.
+            place: Where the class is defined.
+            package_name: The name of the package (model) it belongs to.
+
+        Returns:
+            The spec of the class.
+        """
         if definition.super_class:
             bases = [definition.super_class]
         elif definition.abstract:
@@ -296,6 +345,16 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
         return fields + self.transfer_attributes(definition)
 
     def attribute_field(self, attribute: Attribute) -> FieldSpec:
+        """
+        The field of an attribute. Its `geometric` metadata tells the compact geometry
+        reading which fields to pick up, without it the geometry stays as dataclasses.
+
+        Args:
+            attribute: The attribute.
+
+        Returns:
+            The field.
+        """
         types = " | ".join(self.attribute_types(attribute))
         xml_type, namespace, tag = self.attribute_xml(attribute)
         interlis: dict[str, Any] = {

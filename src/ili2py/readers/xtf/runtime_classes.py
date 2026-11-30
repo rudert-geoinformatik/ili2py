@@ -101,6 +101,7 @@ class RuntimeClassFactory:
 
     @property
     def module_name(self) -> str:
+        """The name of the module, every class claims to live there."""
         return self.module.__name__
 
     # the flat layout
@@ -152,8 +153,17 @@ class RuntimeClassFactory:
         )
 
     def dataclass_fields(self, fields: list[FieldSpec]) -> list[tuple[str, str, Any]]:
-        # a name defined twice keeps its position and gets the last definition, as in a class
-        # body (e.g. an attribute named like the TID field)
+        """
+        The fields as `make_dataclass` takes them. `make_dataclass` refuses a name twice,
+        a class body does not mind. So a name defined twice keeps its position and gets the
+        last definition, as in a class body (e.g. an attribute named like the TID field).
+
+        Args:
+            fields: The fields of the spec.
+
+        Returns:
+            Name, annotation and field of each one.
+        """
         unique_fields: dict[str, FieldSpec] = {}
         for field_spec in fields:
             unique_fields[field_spec.name] = field_spec
@@ -178,7 +188,10 @@ class RuntimeClassFactory:
 
     @staticmethod
     def new_member(cls: type, value: str, translations: dict[str, str]) -> Any:
-        # the value stays the plain XTF value, translations are attached to each member
+        """
+        The `__new__` of the enumerations. The value stays the plain XTF value, so xsdata
+        finds the member by it, the translations are attached to each member.
+        """
         member: Any = str.__new__(cls, value)
         member._value_ = value
         member.translations = translations

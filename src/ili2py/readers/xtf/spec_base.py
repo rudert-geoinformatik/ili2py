@@ -41,9 +41,26 @@ class Scope:
     parent: "Scope | None" = None
 
     def define(self, name: str, key: str) -> None:
+        """
+        Binds a name to the key of a class, a later definition shadows an earlier one as a
+        later import or class statement does in python.
+
+        Args:
+            name: The name as the rendered code writes it.
+            key: The key of the class it stands for.
+        """
         self.names[name] = key
 
     def lookup(self, name: str) -> str | None:
+        """
+        The key of a name, looked up here first and in the parent scopes after.
+
+        Args:
+            name: The name as the rendered code writes it.
+
+        Returns:
+            The key, None if the name is no class of the library (e.g. `str` or `Any`).
+        """
         if name in self.names:
             return self.names[name]
         return self.parent.lookup(name) if self.parent else None
@@ -68,6 +85,16 @@ class Place:
 
     @classmethod
     def module_level(cls, key: str, scope: Scope) -> "Place":
+        """
+        The place of the classes of a module, the module is its own outermost scope.
+
+        Args:
+            key: The key of the module.
+            scope: The names the module sees by its imports.
+
+        Returns:
+            The place.
+        """
         return cls(key, scope, scope)
 
 
@@ -115,10 +142,12 @@ class BaseSpecBuilder(ABC):
 
     @property
     def name(self) -> str:
+        """The name of the library, the first part of every key."""
         return self.library.name
 
     @property
     def ili_namespace(self) -> str:
+        """The namespace of the transfer elements (TRANSFER, HEADERSECTION, ...)."""
         return self.namespace_map["ili"]
 
     # where the XTF of the transfer versions differs
@@ -154,6 +183,13 @@ class BaseSpecBuilder(ABC):
         return scope
 
     def import_classes(self, scope: Scope, imports: list) -> None:
+        """
+        Defines the names the class imports of a rendered module bring along.
+
+        Args:
+            scope: The scope of the module.
+            imports: The imports as the structure collects them, (module path, class, alias).
+        """
         for module_path, class_item, alias in imports:
             if class_item:
                 scope.define(alias or class_item, f"{self.name}.{module_path}.{class_item}")
@@ -264,8 +300,19 @@ class BaseSpecBuilder(ABC):
 
     @staticmethod
     def meta_attributes(items: list[MetaAttribute]) -> dict[str, str]:
+        """The meta attributes of an element as dict, name -> value."""
         return {item.name: item.value for item in items}
 
     @staticmethod
     def metadata_property(**interlis: Any) -> PropertySpec:
+        """
+        The `metadata` property of the rendered classes. It is where the INTERLIS name
+        (`oid`) lives, so a class knows which INTERLIS element it stands for.
+
+        Args:
+            interlis: The content of the `interlis` block.
+
+        Returns:
+            The property.
+        """
         return PropertySpec("metadata", {"interlis": interlis})
