@@ -6,11 +6,15 @@ from pathlib import Path
 
 import pytest
 
+from ili2py.mappers.helpers import Index
 from ili2py.readers.interlis_23.xtf.spec_builder import Ili23SpecBuilder
+from ili2py.readers.interlis_24.ilismeta16.xsdata import Imd16Reader
 from ili2py.readers.interlis_24.xtf.spec_builder import Ili24SpecBuilder
 from ili2py.readers.xtf.access import CoordAccess
 from ili2py.readers.xtf.runtime import RuntimeLibrary
 from ili2py.readers.xtf.runtime_classes import RuntimeClassFactory
+from ili2py.writers.py.python_structure import Library
+from ili2py.writers.py.render import create_python_classes
 
 
 @pytest.fixture
@@ -183,6 +187,26 @@ class TestReadAndWrite:
         assert reread == waldreservate_transfer
         # the BLACKBOX BINARY went out as base64 again
         assert ":Symbol>aWxpMnB5</" in out.getvalue()
+
+
+class TestRender:
+    def test_a_runtime_class_renders_as_the_rendered_library_has_it(
+        self, waldreservate_imd, waldreservate_library, tmp_path
+    ):
+        # we render the library of the same IMD and name as `ili2py python-classes` does it,
+        # raw without autoflake, isort and black
+        metamodel = Imd16Reader().read(str(waldreservate_imd))
+        index = Index(metamodel.datasection)
+        library = Library.from_imd(metamodel.datasection.ModelData, index, "wald")
+        create_python_classes(library, index, str(tmp_path), beautify=False)
+
+        # the runtime class carries the spec it is built of
+        key = "wald.SZ_Waldreservate_V3.Fachdaten.Gebiet"
+        gebiet = waldreservate_library.classes[key]
+        assert gebiet.__ili2py_spec__ is waldreservate_library.specs[key]
+        # rendered from it, it is the very class the topic module of the library holds
+        topic_module = tmp_path / "wald" / "SZ_Waldreservate_V3" / "Fachdaten.py"
+        assert waldreservate_library.render(gebiet) in topic_module.read_text(encoding="utf-8")
 
 
 class TestBuildLifecycle:

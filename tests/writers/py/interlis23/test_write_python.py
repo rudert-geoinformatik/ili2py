@@ -4,6 +4,8 @@ import sys
 import typing
 from pathlib import Path
 
+import autoflake
+import black
 import pytest
 
 from ili2py.mappers.helpers import Index
@@ -229,6 +231,24 @@ class TestWritePython:
             for dependency in ["ili2py", "xsdata", "lxml"]:
                 assert f"from {dependency}" not in source, module_path
                 assert f"import {dependency}" not in source, module_path
+
+    def test_the_files_are_cleaned_and_formatted(self, resource_path_root, tmp_path):
+        # a small 2.3 model with arcs, the files are beautified one by one
+        metamodel = Imd16Reader().read(
+            os.path.join(resource_path_root, "models/modelbaker/hasarcs.imd")
+        )
+        index = Index(metamodel.datasection)
+        library_name = index.types_bucket["Model"][-1].name
+        library = Library.from_imd(metamodel.datasection.ModelData, index, library_name)
+        create_python_classes(library, index, str(tmp_path))
+
+        # autoflake and black ran on every file, running them again changes nothing (isort
+        # sorts for 88 columns, black wraps the long imports again for 79, so isort would not
+        # agree with the result)
+        for module_path in Path(tmp_path, library_name).rglob("*.py"):
+            source = module_path.read_text(encoding="utf-8")
+            assert autoflake.fix_code(source, remove_all_unused_imports=True) == source
+            assert black.format_str(source, mode=black.FileMode(line_length=79)) == source
 
     @pytest.mark.parametrize(
         "imd_path",
