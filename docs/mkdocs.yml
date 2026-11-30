@@ -25,6 +25,7 @@ nav:
       - "Overview": documents/overview.md
       - "Report (Nov '23)": documents/report/report.md
   - "DEV Guide":
+      - "Architecture": dev_guide/architecture.md
       - "Python Classes usage": dev_guide/python_classes.md
       - "Build executable": build_executable.md
 
