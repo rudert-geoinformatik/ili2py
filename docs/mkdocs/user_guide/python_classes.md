@@ -221,7 +221,8 @@ class itself count. `is_a(element, name)` asks the same for a single element.
 
 ### Registering the types of the library
 
-xsdata only binds its known types, dataclasses and enumerations. The genersted library dataclassses uses some own types on top:
+xsdata only binds its known types, dataclasses and enumerations. The dataclasses of the generated library use some own
+types on top:
 
 - the special str, int and float types of the domains (e.g. `INTERLIS.UUIDOID`, `INTERLIS.GregorianYear`), listed in
   `convertable_types.py`

@@ -9,9 +9,9 @@ without **_ili2py_**. That makes it the way to go for software built around a kn
 The runtime classes are for the cases where the model is only known when the program runs: a tool which reads whatever
 XTF it gets, a quick look into some data, a test. They need **_ili2py_** at runtime and the IMD of the models.
 
-Both read and write the same XTF. The classes are built from the same description, so they have the same fields,
-the same XML names, docstrings, properties (`metadata`, constraints, `geom_*`), enumerations, domain types and
-geometry classes. A tool working on the read data does not see a difference, besides the way to get a class.
+Both read and write the same XTF. The generated library is rendered from the very same description the runtime
+classes are built of, so they have the same fields, the same XML names, docstrings, properties (`metadata`,
+constraints, `geom_*`), enumerations, domain types and geometry classes. A tool working on the read data does not see a difference, besides the way to get a class.
 
 |                    | Generated library                                     | Runtime classes                                       |
 |--------------------|-------------------------------------------------------|-------------------------------------------------------|
@@ -82,6 +82,45 @@ prioritaet = library.class_of_oid("SZ_Waldreservate_V3.Stammdaten.Prioritaet")
 
 Usually there is no need to know the classes at all: the elements of the read transfer can be found by their INTERLIS
 names, see [Access by INTERLIS name](python_classes.md#access-by-interlis-name).
+
+## The source of a class
+
+A runtime class has no source file, but it knows the description it is built of. `render` gives its source as the
+generated library has it, the names of other classes as its module would import them:
+
+```python
+with RuntimeLibrary.from_imd("SZ_Waldreservate_V3.imd", "wald") as library:
+    prioritaet = library.classes["wald.SZ_Waldreservate_V3.Stammdaten.Prioritaet"]
+    print(library.render(prioritaet))
+```
+
+```python
+@dataclass
+class Prioritaet(Katalogeintrag):
+    class Meta:
+        namespace = "http://www.interlis.ch/xtf/2.4/SZ_Waldreservate_V3"
+
+    tid: "str | None" = field(
+        default=None,
+        metadata={
+            "type": "Attribute",
+            "name": "tid",
+            ...
+        },
+    )
+
+    @property
+    def metadata(self) -> dict:
+        return {
+            "interlis": {
+                "oid": "SZ_Waldreservate_V3.Stammdaten.Prioritaet",
+                ...
+            },
+        }
+    ...
+```
+
+It is the source before autoflake, isort and black, as `ili2py python-classes` writes it into the module first.
 
 ## Limitations
 
