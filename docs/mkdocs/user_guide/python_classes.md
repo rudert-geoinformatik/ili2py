@@ -72,6 +72,26 @@ subsequently will use **_ili2py_** later.
 
 ![](../assets/img/python_classes/5.geometries.png)
 
+The `geometric` part of the field metadata tells what an attribute holds of geometry:
+
+| Key            | Meaning                                                                                              |
+|----------------|------------------------------------------------------------------------------------------------------|
+| `is_geometric` | the attribute holds a geometry at all                                                                |
+| `multi`        | the geometry is a MULTI one (INTERLIS 2.4)                                                           |
+| `point_like`   | a coordinate                                                                                         |
+| `line_like`    | a polyline, directed or not                                                                          |
+| `polygon_like` | a surface or an area                                                                                 |
+| `arcs`         | the line form allows arcs (`WITH (STRAIGHTS, ARCS)`), also when it comes from a domain it extends    |
+
+```python
+from dataclasses import fields
+
+geometrie = next(field for field in fields(Linienelement) if field.name == "Geometrie")
+geometrie.metadata["geometric"]["arcs"]  # True, if the polyline may contain arcs
+```
+
+The runtime classes carry the same metadata (see [Runtime Classes](runtime_classes.md)).
+
 ### Constraints
 
 The detailed implementation of constraints is another key feature in interlis. Since **_ili2py_** does not validate
