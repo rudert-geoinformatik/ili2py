@@ -194,6 +194,17 @@ class TestTransferOrder:
             "Assoc23_V1.Links.Ownership.Share",
         ]
 
+    def test_the_positions_are_numbers(self, resource_path_root):
+        index = read_index(
+            resource_path_root,
+            "models/Laermempfindlichkeitsstufen_V1_2/Laermempfindlichkeitsstufen_V1_2.imd",
+        )
+        positions = index.transfer_order("CoordSys.CoordsysTopic.BidirectGeoCartesian3D")
+        # NewScale is the tenth element, it comes after To2, the second one
+        order = sorted(positions, key=positions.get)
+        assert order[1] == "CoordSys.CoordsysTopic.BidirectGeoCartesian3D.To2"
+        assert order[-1] == "CoordSys.CoordsysTopic.BidirectGeoCartesian3D.NewScale"
+
 
 @pytest.fixture(scope="module", params=["Views23_V1", "Views24_V1"])
 def views_index(resource_path_root, request) -> Index:

@@ -1042,8 +1042,9 @@ class Index:
         Returns:
             The position, key is the tid of the attribute or role.
         """
+        # the IMD binding keeps the position as text, which would sort "10" before "2"
         return {
-            element_tid: position or 0
+            element_tid: int(position or 0)
             for position, element_tid in self.transfer_class.get(class_tid, [])
         }
 
