@@ -125,7 +125,6 @@ It is the source before autoflake, isort and black, as `ili2py python-classes` w
 ## Limitations
 
 - The INTERLIS versions 2.3 and 2.4 are supported, as for the generated library.
-- The runtime classes take the behaviour of the generated library as it is, including its known gaps. Attributes of
-  associations are missing in both.
+- The runtime classes take the behaviour of the generated library as it is, gaps included, a fix applies to both.
 - A library can only be built once at a time under the same name. A second one with the same name raises an
   `ImportError` until the first one is unloaded (end of its `with` block or `unload()`).

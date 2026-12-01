@@ -31,7 +31,7 @@ flowchart TD
 | Layer             | Where                                                    | What it does                                                                                                                                       |
 |-------------------|----------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
 | Metamodel         | `readers.interlis_24.ilismeta16`, `interfaces.interlis`  | Reads the IMD with xsdata into the dataclasses of IlisMeta16, one class per metamodel class.                                                       |
-| Index             | `mappers.helpers.Index`                                  | Resolves the associations of the metamodel once (attributes of a class, imports, line forms, ...), so nobody has to walk the metamodel again.     |
+| Index             | `mappers.helpers.Index`                                  | Resolves the associations of the metamodel once (attributes of a class, imports, line forms, values of extended enumerations, inherited OIDs, transfer order, ...), so nobody has to walk the metamodel again. |
 | Library structure | `writers.py.python_structure.Library`                    | The python view of the models: packages, modules, classes, attributes, enumerations, domain types. It is the input of the spec builder.            |
 | Version handling  | `writers.py.render.prepare_library`                      | Chooses the INTERLIS version (2.3 or 2.4). For 2.3 it puts the translated XML names into a copy of the library, as 2.3 writes them translated.      |
 | Specs             | `readers.xtf.spec_builder`, `specs`                      | Describes every class once (`ClassSpec`): fields, XML names, docstrings, properties, members, bases. The differences of 2.3 and 2.4 live here.     |
@@ -100,22 +100,25 @@ XsdataBackend().read("data.xtf", library.transfer)    # runtime, what library.re
 ```mermaid
 flowchart TD
     read["XsdataBackend.read(source, Transfer)"] --> converters["registered_converters(library name)"]
-    converters -->|"module offers registered_converters"| own["runtime: the special types of the specs"]
-    converters -->|"otherwise"| modules["rendered: convertable_types and references modules"]
+    converters -->|"module offers registered_converters"| own["runtime: the special types and enumerations of the specs"]
+    converters -->|"it does not offer "| modules["rendered: convertable_types and references modules"]
     own --> mode{"compact_geometry"}
     modules --> mode
-    mode -->|"False"| plain["XmlParser + XtfLxmlEventHandler<br/>xsdata binds every element,<br/>geometry as dataclasses"]
-    mode -->|"True"| pass1["GeometryXmlParser, pass 1<br/>xsdata binds the objects,<br/>subtrees of geometric fields are skipped and stored"]
-    pass1 --> pass2["bind_geometries(CompactGeometryBuilder), pass 2<br/>Coord, Polyline, Surface, Multi* from the stored subtrees"]
+    mode -->|"No"| plain["XmlParser + XtfLxmlEventHandler<br/>xsdata binds every element,<br/>geometry as dataclasses"]
+    mode -->|"Yes"| pass1["GeometryXmlParser, pass 1<br/>xsdata binds the objects,<br/>subtrees of geometric fields are skipped and stored"]
+    pass1 --> pass2["bind_geometries(CompactGeometryBuilder), pass 2<br/>Coord, Polyline, Ring, Surface, Multi* from the stored subtrees"]
     plain --> tree["transfer object tree"]
     pass2 --> tree
 ```
 
 What the backend needs to know it reads from the classes, never from the IMD:
 
-- The special types (domains of str, int, float and BLACKBOX BINARY) have to be registered as xsdata converters for the
-  time of the call. A rendered library has them in its modules `convertable_types` and `references`, the module of a
-  runtime library offers its own `registered_converters`.
+- The special types (domains of str, int, float and BLACKBOX BINARY) and the enumerations have to be registered as
+  xsdata converters for the time of the call. xsdata would take an enumeration (`str, Enum`) for text, registered a
+  value of the XTF becomes the member and an unknown one is reported. A rendered library has them in its modules
+  `convertable_types` and `references`, the module of a runtime library offers its own `registered_converters`.
+- The root element of the XTF has to be the one of the transfer class, `XtfLxmlEventHandler` checks it before
+  anything is bound, an XTF of the other INTERLIS version fails with a clear error.
 - The XML names of the geometry (2.3 or 2.4) are chosen by the namespace in the `Meta` of the transfer class
   (`GeometryTags.reads`).
 - Which fields hold geometry is told by `metadata["geometric"]["is_geometric"]` of the field. The precision and the
