@@ -93,8 +93,8 @@ still read and write the XTF of the same models with both and compare the result
 The backend gets the class of the root element of the XTF (`Transfer`) and works with whatever it is handed:
 
 ```python
-XsdataBackend().read("data.xtf", Transfer)            # rendered
-XsdataBackend().read("data.xtf", library.transfer)    # runtime, what library.read does
+XsdataBackend().read("data.xtf", Transfer)  # rendered
+XsdataBackend().read("data.xtf", library.transfer)  # runtime, what library.read does
 ```
 
 ```mermaid
