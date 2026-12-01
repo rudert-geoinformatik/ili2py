@@ -558,8 +558,11 @@ class Index:
         transfer_element_ref = mandatory(transfer_element.ref)
         transfer_class_bucket = self.transfer_class[transfer_class]
         self.transfer_element[transfer_element_ref] = transfer_class
-        if transfer_element_ref not in transfer_class_bucket:
-            transfer_class_bucket.append((transfer_element.order_pos, transfer_element_ref))
+        known_refs = (element_ref for _, element_ref in transfer_class_bucket)
+        if transfer_element_ref not in known_refs:
+            # the IMD binding keeps the position as text, which would sort "10" before "2"
+            position = int(transfer_element.order_pos or 0)
+            transfer_class_bucket.append((position, transfer_element_ref))
 
     def handle_ili1_transfer_element(self, element: Ili1TransferElement):
         """
@@ -919,7 +922,7 @@ class Index:
                 for _, element_tid in self.transfer_class.get(super_class_tid, [])
             }
             attributes = []
-            for _, element_tid in sorted(transfer_elements, key=lambda item: item[0] or 0):
+            for _, element_tid in sorted(transfer_elements):
                 role = self.index[element_tid]
                 if (
                     not isinstance(role, Role)
@@ -1042,9 +1045,8 @@ class Index:
         Returns:
             The position, key is the tid of the attribute or role.
         """
-        # the IMD binding keeps the position as text, which would sort "10" before "2"
         return {
-            element_tid: int(position or 0)
+            element_tid: position
             for position, element_tid in self.transfer_class.get(class_tid, [])
         }
 
