@@ -5,10 +5,10 @@ class "<b>{{ class_definition.name }}</b>\n<size:8>{{ class_definition.oid }}" a
     {%- for attribute in class_definition.attributes %}
     {{ attribute.name }}{{ attribute.mandatory }}: {{ attribute.type_definition }}
     {%- endfor %}
-    {%- if class_definition.oid in index.associated_classes %}
+    {%- if class_definition.roles %}
     --Roles--
-    {%- for role in opposite_roles(class_definition.oid) %}
-    +{{ translate(role[0]).split(".")[-1] }}[{{ render_multiplicity(role[-2], role[-1]) }}]
+    {%- for role in class_definition.roles %}
+    +{{ role.name }}[{{ role.multiplicity }}]
     {%- endfor %}
     {%- endif %}
 }

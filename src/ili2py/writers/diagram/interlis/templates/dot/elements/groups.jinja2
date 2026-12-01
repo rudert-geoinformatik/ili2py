@@ -18,11 +18,11 @@
             <td align="left">{{ attribute.mandatory }}</td>
         </tr>
         {%- endfor %}
-        {%- for attribute in class_definition.association_attributes %}
+        {%- for role in class_definition.roles %}
         <tr>
-            <td align="left">+ {{ attribute.name }}</td>
+            <td align="left">+ {{ role.name }}</td>
             <td align="left"></td>
-            <td align="left" port="{{ attribute.save_oid }}">[{{ attribute.mandatory }}]</td>
+            <td align="left" port="{{ role.save_oid }}">[{{ role.multiplicity }}]</td>
         </tr>
         {%- endfor %}
     </table>>

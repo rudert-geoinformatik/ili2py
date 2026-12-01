@@ -1,6 +1,7 @@
 import logging
 from abc import ABC
 from dataclasses import InitVar, dataclass, field
+from itertools import product
 from typing import Any
 
 from ili2py.interfaces.interlis.interlis_24.ilismeta.ilismeta16_2022_10_10 import (
@@ -199,67 +200,6 @@ class Attribute(Base):
 
 
 @dataclass
-class Class(Base):
-    attributes: list[Attribute]
-    inherits_from: str | None
-    association_attributes: list[Attribute] = field(default_factory=list)
-
-    @classmethod
-    def from_imd(cls, class_definition: ImdClass, index: Index, language: str | None):
-        attributes = []
-        if index.class_class_attribute.get(class_definition.tid):
-            for attribute_tid in index.class_class_attribute[class_definition.tid]:
-                attribute = index.index[attribute_tid]
-                attributes.append(Attribute.from_imd(attribute, index, language))
-        association_attributes = []
-        for role_oid, *_ in Class.opposite_roles(class_definition.tid, index):
-            role_object: ImdRole = index.index[role_oid]
-            multiplicity = Index.role_multiplicity(role_object)
-            minimum = multiplicity.min or 0
-            maximum = "*" if multiplicity.max is None else multiplicity.max
-            association_attributes.append(
-                Attribute(
-                    index=index,
-                    oid=role_oid,
-                    name=mandatory(role_object.name),
-                    type_definition="Ref",
-                    mandatory=f"{minimum}...{maximum}" if minimum != maximum else f"{minimum}",
-                    language=language,
-                )
-            )
-
-        return cls(
-            index=index,
-            name=mandatory(class_definition.name),
-            oid=mandatory(class_definition.tid),
-            inherits_from=class_definition.super.ref if class_definition.super else None,
-            attributes=attributes,
-            association_attributes=association_attributes,
-            language=language,
-        )
-
-    @staticmethod
-    def opposite_roles(class_tid: str, index: Index) -> list[tuple]:
-        """
-        The roles a class reaches over its associations, one entry of `association_bucket` per
-        role. A role is opposite as soon as the class plays another role of the same
-        association, so the alternatives of an OR role do not see their own role and a class
-        on both ends of an association sees both roles.
-        """
-        roles = []
-        for association_tid in dict.fromkeys(index.associated_classes.get(class_tid, [])):
-            association_roles = index.association_bucket[association_tid]
-            own_role_tids = {role[0] for role in association_roles if role[1] == class_tid}
-            seen_role_tids = set()
-            for role in association_roles:
-                if role[0] in seen_role_tids or not own_role_tids - {role[0]}:
-                    continue
-                seen_role_tids.add(role[0])
-                roles.append(role)
-        return roles
-
-
-@dataclass
 class AssociationEnd(Base):
     """
     One role of an association, `classes` holds the tids of the classes it points to, more
@@ -277,8 +217,10 @@ class AssociationEnd(Base):
             index=index,
             name=mandatory(role.name),
             oid=mandatory(role.tid),
-            multiplicity=Group.render_multiplicity(multiplicity.min, multiplicity.max),
-            strongness=Group.render_strongness(role.strongness),
+            multiplicity=AssociationEnd.render_multiplicity(
+                multiplicity.min, multiplicity.max
+            ),
+            strongness=AssociationEnd.render_strongness(role.strongness),
             classes=classes,
             language=language,
         )
@@ -289,89 +231,6 @@ class AssociationEnd(Base):
         return [
             class_tid for class_tid in self.classes if class_tid.split(".")[0] in model_names
         ]
-
-
-@dataclass
-class Association(Base):
-    """
-    Represents an ili:Association with one end per role. Binary associations are drawn as
-    connectors between the classes, n-ary ones as a node with a link to each end.
-    """
-
-    ends: list[AssociationEnd]
-
-    @classmethod
-    def from_imd(cls, association: ImdClass, index: Index, language: str | None):
-        classes_by_role: dict[str, list[str]] = {}
-        for role_tid, class_tid, *_ in index.association_bucket[association.tid]:
-            classes_by_role.setdefault(role_tid, []).append(class_tid)
-        return cls(
-            index=index,
-            name=mandatory(association.name),
-            oid=mandatory(association.tid),
-            ends=[
-                AssociationEnd.from_imd(index.index[role_tid], classes, index, language)
-                for role_tid, classes in classes_by_role.items()
-            ],
-            language=language,
-        )
-
-    @property
-    def is_binary(self) -> bool:
-        return len(self.ends) == 2
-
-    def links(self, model_names: list[str] | None = None) -> list[tuple[AssociationEnd, str]]:
-        """
-        One (end, class tid) per end and OR alternative, restricted to the classes of the
-        given models. Empty when less than two ends are left, nothing is drawn then.
-        """
-        links = [
-            (end, class_tid) for end in self.ends for class_tid in end.classes_in(model_names)
-        ]
-        if len({end.oid for end, _ in links}) < 2:
-            return []
-        return links
-
-    def connectors(
-        self, model_names: list[str] | None = None
-    ) -> list[tuple[AssociationEnd, str, AssociationEnd, str]]:
-        """
-        The connectors of a binary association, one per combination of the OR alternatives
-        of both ends: (left end, left class tid, right end, right class tid).
-        """
-        links = self.links(model_names)
-        left, right = self.ends
-        return [
-            (left, left_class, right, right_class)
-            for left_end, left_class in links
-            if left_end is left
-            for right_end, right_class in links
-            if right_end is right
-        ]
-
-
-@dataclass
-class Group(Base, ABC):
-    """
-    Common base of ili:Model and ili:Topic
-    """
-
-    classes: list[Class]
-    associations: list[Association]
-
-    @staticmethod
-    def handle_class(classes: list[Class], element: Any, index: Index, language: str | None):
-        classes.append(Class.from_imd(element, index, language))
-
-    @staticmethod
-    def handle_association(
-        associations: list[Association],
-        association: ImdClass,
-        index: Index,
-        language: str | None,
-    ):
-        if index.association_bucket.get(association.tid):
-            associations.append(Association.from_imd(association, index, language))
 
     @staticmethod
     def render_multiplicity(minimum, maximum) -> str:
@@ -407,6 +266,143 @@ class Group(Base, ABC):
         else:
             logging.error(f"Unknown strongness: {strongness}")
             return ""
+
+
+@dataclass
+class Association(Base):
+    """
+    Represents an ili:Association with one end per role. Binary associations are drawn as
+    connectors between the classes, n-ary ones as a node with a link to each end.
+    """
+
+    ends: list[AssociationEnd]
+
+    @classmethod
+    def from_imd(cls, association: ImdClass, index: Index, language: str | None):
+        return cls(
+            index=index,
+            name=mandatory(association.name),
+            oid=mandatory(association.tid),
+            ends=[
+                AssociationEnd.from_imd(index.index[role_tid], classes, index, language)
+                for role_tid, classes in Association.classes_by_role(
+                    association.tid, index
+                ).items()
+            ],
+            language=language,
+        )
+
+    @staticmethod
+    def classes_by_role(association_tid: str, index: Index) -> dict[str, list[str]]:
+        classes_by_role: dict[str, list[str]] = {}
+        for role_tid, class_tid, *_ in index.association_bucket[association_tid]:
+            classes_by_role.setdefault(role_tid, []).append(class_tid)
+        return classes_by_role
+
+    @property
+    def is_binary(self) -> bool:
+        return len(self.ends) == 2
+
+    def links(self, model_names: list[str] | None = None) -> list[tuple[AssociationEnd, str]]:
+        """
+        One (end, class tid) per end and OR alternative, restricted to the classes of the
+        given models. Empty when less than two ends are left, nothing is drawn then.
+        """
+        links = [
+            (end, class_tid) for end in self.ends for class_tid in end.classes_in(model_names)
+        ]
+        if len({end.oid for end, _ in links}) < 2:
+            return []
+        return links
+
+    def connectors(
+        self, model_names: list[str] | None = None
+    ) -> list[tuple[AssociationEnd, str, AssociationEnd, str]]:
+        """
+        The connectors of a binary association, one per combination of the OR alternatives
+        of both ends: (left end, left class tid, right end, right class tid).
+        """
+        left, right = self.ends
+        return [
+            (left, left_class, right, right_class)
+            for left_class, right_class in product(
+                left.classes_in(model_names), right.classes_in(model_names)
+            )
+        ]
+
+
+@dataclass
+class Class(Base):
+    attributes: list[Attribute]
+    inherits_from: str | None
+    # the roles the class reaches over its associations
+    roles: list[AssociationEnd] = field(default_factory=list)
+
+    @classmethod
+    def from_imd(cls, class_definition: ImdClass, index: Index, language: str | None):
+        attributes = []
+        if index.class_class_attribute.get(class_definition.tid):
+            for attribute_tid in index.class_class_attribute[class_definition.tid]:
+                attribute = index.index[attribute_tid]
+                attributes.append(Attribute.from_imd(attribute, index, language))
+        roles = [
+            AssociationEnd.from_imd(index.index[role_tid], classes, index, language)
+            for role_tid, classes in Class.opposite_roles(class_definition.tid, index).items()
+        ]
+        return cls(
+            index=index,
+            name=mandatory(class_definition.name),
+            oid=mandatory(class_definition.tid),
+            inherits_from=class_definition.super.ref if class_definition.super else None,
+            attributes=attributes,
+            roles=roles,
+            language=language,
+        )
+
+    @staticmethod
+    def opposite_roles(class_tid: str, index: Index) -> dict[str, list[str]]:
+        """
+        The roles a class reaches over its associations with the classes they point to. A role
+        is opposite as soon as the class plays another role of the same association, so the
+        alternatives of an OR role do not see their own role and a class on both ends of an
+        association sees both roles.
+        """
+        roles: dict[str, list[str]] = {}
+        for association_tid in dict.fromkeys(index.associated_classes.get(class_tid, [])):
+            classes_by_role = Association.classes_by_role(association_tid, index)
+            own_role_tids = {
+                role_tid
+                for role_tid, classes in classes_by_role.items()
+                if class_tid in classes
+            }
+            for role_tid, classes in classes_by_role.items():
+                if own_role_tids - {role_tid}:
+                    roles[role_tid] = classes
+        return roles
+
+
+@dataclass
+class Group(Base, ABC):
+    """
+    Common base of ili:Model and ili:Topic
+    """
+
+    classes: list[Class]
+    associations: list[Association]
+
+    @staticmethod
+    def handle_class(classes: list[Class], element: Any, index: Index, language: str | None):
+        classes.append(Class.from_imd(element, index, language))
+
+    @staticmethod
+    def handle_association(
+        associations: list[Association],
+        association: ImdClass,
+        index: Index,
+        language: str | None,
+    ):
+        if index.association_bucket.get(association.tid):
+            associations.append(Association.from_imd(association, index, language))
 
 
 @dataclass

@@ -6,7 +6,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 
 from ili2py.mappers.helpers import Index
-from ili2py.writers.diagram.interlis.uml import Class, Diagram, TopicGroup
+from ili2py.writers.diagram.interlis.uml import Diagram
 from ili2py.writers.helpers import create_file
 
 
@@ -97,8 +97,6 @@ def uml_diagram(
     output = env.get_template(f"{flavour}.jinja2").render(
         diagram=diagram,
         index=index,
-        render_multiplicity=TopicGroup.render_multiplicity,
-        opposite_roles=lambda class_tid: Class.opposite_roles(class_tid, index),
         translate=lambda tid: index.translated_path(tid, diagram.translation_language),
         model_names=inner_model_names,
         direction=selected_direction,
