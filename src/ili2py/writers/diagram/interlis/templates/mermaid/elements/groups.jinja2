@@ -12,6 +12,7 @@ namespace {{ path.replace('.', '_') }} {
 }
 {%- endmacro %}
 
+{#- a binary association, one line per combination of the OR alternatives of both ends -#}
 {%- macro association(association, models) -%}
 {%- for left, left_class, right, right_class in association.connectors(models) %}
 {{ left_class.replace('.', '_') }} "{{ left.multiplicity }}" {{ left.strongness }}--{{ right.strongness }} "{{ right.multiplicity }}" {{ right_class.replace('.', '_') }} : {{ association.name }}

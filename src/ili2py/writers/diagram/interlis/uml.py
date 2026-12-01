@@ -202,8 +202,15 @@ class Attribute(Base):
 @dataclass
 class AssociationEnd(Base):
     """
-    One role of an association, `classes` holds the tids of the classes it points to, more
-    than one when the role is defined with OR (refman 2.3, 2.7.1).
+    One role of an association, the place where a line of the diagram touches a class. A
+    role defined with OR (refman 2.3, 2.7.1) points to more than one class, the end keeps
+    them all together, so the role is still one role and not a third end of the association.
+
+    Attributes:
+        multiplicity: The multiplicity of the role as the diagrams print it, e.g. `0..*`.
+        strongness: The decoration of the role at the line, `o` for an aggregation, `*` for a
+            composition and empty for a plain association.
+        classes: The tids of the classes the role points to, one per OR alternative.
     """
 
     multiplicity: str
@@ -212,6 +219,19 @@ class AssociationEnd(Base):
 
     @classmethod
     def from_imd(cls, role: ImdRole, classes: list[str], index: Index, language: str | None):
+        """
+        Creates the end out of a role of the IMD. The classes come from outside, the role
+        itself knows only one of them, the index knows all.
+
+        Args:
+            role: The role of the IMD.
+            classes: The tids of the classes the role points to.
+            index: The index of the IMD.
+            language: The language the name is translated to, None for the original model.
+
+        Returns:
+            The end of the association.
+        """
         multiplicity = Index.role_multiplicity(role)
         return cls(
             index=index,
@@ -226,6 +246,16 @@ class AssociationEnd(Base):
         )
 
     def classes_in(self, model_names: list[str] | None) -> list[str]:
+        """
+        The classes of the end which belong to the drawn models. A class outside them has no
+        box in the diagram, a line to it would end in the void.
+
+        Args:
+            model_names: The names of the drawn models, None to keep all classes.
+
+        Returns:
+            The tids of the classes in the drawn models.
+        """
         if model_names is None:
             return self.classes
         return [
@@ -233,7 +263,17 @@ class AssociationEnd(Base):
         ]
 
     @staticmethod
-    def render_multiplicity(minimum, maximum) -> str:
+    def render_multiplicity(minimum: int | None, maximum: int | None) -> str:
+        """
+        Prints a multiplicity the short way the diagrams like it, `1` instead of `1..1`.
+
+        Args:
+            minimum: The minimum of the multiplicity.
+            maximum: The maximum of the multiplicity, None for `*`.
+
+        Returns:
+            The multiplicity as text.
+        """
         if minimum == 1 and maximum == 1:
             return "1"
         elif minimum == 0 and maximum == 0:
@@ -244,8 +284,8 @@ class AssociationEnd(Base):
         elif minimum == 1 and maximum is None:
             return "1..*"
         elif minimum == 0 and maximum is None:
-            # Cardinality / Multiplicity '0..*' is not implemented in mermaid directly we
-            # deliver empty string
+            # Cardinality / Multiplicity '0..*' is not implemented in mermaid directly, it
+            # takes it as a plain label
             return "0..*"
         elif minimum is None and maximum is None:
             return "*"
@@ -253,7 +293,17 @@ class AssociationEnd(Base):
             return f"{minimum}..{maximum}"
 
     @staticmethod
-    def render_strongness(strongness: str):
+    def render_strongness(strongness: str) -> str:
+        """
+        Translates the strongness of a role (`Assoc`, `Aggr`, `Comp` in IlisMeta16) into the
+        decoration the diagrams put at the end of the line.
+
+        Args:
+            strongness: The strongness of the role.
+
+        Returns:
+            `o` for an aggregation, `*` for a composition, empty otherwise.
+        """
         if strongness == "Assoc":
             # TODO: decide if we want to show direction of association with arrows at the end
             # of the connector
@@ -271,14 +321,29 @@ class AssociationEnd(Base):
 @dataclass
 class Association(Base):
     """
-    Represents an ili:Association with one end per role. Binary associations are drawn as
-    connectors between the classes, n-ary ones as a node with a link to each end.
+    Represents an ili:Association with one end per role. A binary association is drawn as a
+    connector between its two classes, an n-ary one has no such line, it gets a node of its
+    own (a diamond in UML) with a link to each end.
+
+    Attributes:
+        ends: The ends of the association, one per role in the order of the IMD.
     """
 
     ends: list[AssociationEnd]
 
     @classmethod
     def from_imd(cls, association: ImdClass, index: Index, language: str | None):
+        """
+        Creates the association out of the IMD, with the ends taken from the index.
+
+        Args:
+            association: The association of the IMD.
+            index: The index of the IMD.
+            language: The language the names are translated to, None for the original model.
+
+        Returns:
+            The association.
+        """
         return cls(
             index=index,
             name=mandatory(association.name),
@@ -294,6 +359,18 @@ class Association(Base):
 
     @staticmethod
     def classes_by_role(association_tid: str, index: Index) -> dict[str, list[str]]:
+        """
+        Groups the entries of `association_bucket` by their role. The bucket holds one entry
+        per role and class, so a role with OR shows up more than once and would be taken
+        for an additional end otherwise.
+
+        Args:
+            association_tid: The tid of the association.
+            index: The index of the IMD.
+
+        Returns:
+            The tids of the classes per role tid, in the order of the bucket.
+        """
         classes_by_role: dict[str, list[str]] = {}
         for role_tid, class_tid, *_ in index.association_bucket[association_tid]:
             classes_by_role.setdefault(role_tid, []).append(class_tid)
@@ -301,12 +378,20 @@ class Association(Base):
 
     @property
     def is_binary(self) -> bool:
+        """Whether the association has two roles and can be drawn as a single line."""
         return len(self.ends) == 2
 
     def links(self, model_names: list[str] | None = None) -> list[tuple[AssociationEnd, str]]:
         """
-        One (end, class tid) per end and OR alternative, restricted to the classes of the
-        given models. Empty when less than two ends are left, nothing is drawn then.
+        The links of an n-ary association from its node to the classes. A single end left
+        over would be a node with one lonely line, so nothing is drawn then.
+
+        Args:
+            model_names: The names of the drawn models, None to keep all classes.
+
+        Returns:
+            One (end, class tid) per end and OR alternative, empty when less than two ends
+            are in the drawn models.
         """
         links = [
             (end, class_tid) for end in self.ends for class_tid in end.classes_in(model_names)
@@ -319,8 +404,15 @@ class Association(Base):
         self, model_names: list[str] | None = None
     ) -> list[tuple[AssociationEnd, str, AssociationEnd, str]]:
         """
-        The connectors of a binary association, one per combination of the OR alternatives
-        of both ends: (left end, left class tid, right end, right class tid).
+        The connectors of a binary association. An OR role fans out, every alternative gets
+        its own line with the same role name and multiplicity, as UML editors draw it.
+
+        Args:
+            model_names: The names of the drawn models, None to keep all classes.
+
+        Returns:
+            One (left end, left class tid, right end, right class tid) per combination of
+            the classes of both ends, empty when one end is not in the drawn models.
         """
         left, right = self.ends
         return [
@@ -362,10 +454,17 @@ class Class(Base):
     @staticmethod
     def opposite_roles(class_tid: str, index: Index) -> dict[str, list[str]]:
         """
-        The roles a class reaches over its associations with the classes they point to. A role
-        is opposite as soon as the class plays another role of the same association, so the
-        alternatives of an OR role do not see their own role and a class on both ends of an
-        association sees both roles.
+        The roles a class reaches over its associations. A role is opposite as soon as the
+        class plays another role of the same association. That way an OR alternative does
+        not see its own role, and a class on both ends of an association (e.g. a predecessor
+        and successor relation) sees both roles instead of none.
+
+        Args:
+            class_tid: The tid of the class.
+            index: The index of the IMD.
+
+        Returns:
+            The tids of the classes per opposite role tid.
         """
         roles: dict[str, list[str]] = {}
         for association_tid in dict.fromkeys(index.associated_classes.get(class_tid, [])):
@@ -401,6 +500,15 @@ class Group(Base, ABC):
         index: Index,
         language: str | None,
     ):
+        """
+        Adds the association to the group, as long as the index knows its roles.
+
+        Args:
+            associations: The associations of the group.
+            association: The association of the IMD.
+            index: The index of the IMD.
+            language: The language the names are translated to, None for the original model.
+        """
         if index.association_bucket.get(association.tid):
             associations.append(Association.from_imd(association, index, language))
 

@@ -37,6 +37,7 @@ edge [dir=back arrowtail=empty style=""]
 {%- if cardinality == '' %}none{% elif cardinality == '*' %}diamond{% else %}odiamond{% endif %}
 {%- endmacro %}
 
+{#- a binary association, one line per combination of the OR alternatives of both ends -#}
 {%- macro association(association) -%}
 {%- for left, left_class, right, right_class in association.connectors(model_names) %}
 edge [dir=back style="" arrowhead="{{ arrow(right.strongness) }}" arrowtail="{{ arrow(left.strongness) }}"]
@@ -44,6 +45,7 @@ edge [dir=back style="" arrowhead="{{ arrow(right.strongness) }}" arrowtail="{{ 
 {%- endfor %}
 {%- endmacro %}
 
+{#- an n-ary association, a diamond node with an edge to each end -#}
 {%- macro nary_association(association) -%}
 {%- set links = association.links(model_names) %}
 {%- if links %}
