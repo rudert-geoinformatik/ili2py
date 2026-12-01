@@ -38,8 +38,21 @@ edge [dir=back arrowtail=empty style=""]
 {%- endmacro %}
 
 {%- macro association(association) -%}
-edge [dir=back style="" arrowhead="{{ arrow(association[1][2]) }}" arrowtail="{{ arrow(association[0][2]) }}"]
-{{ association[0][0].replace('.', '_') }}:{{ association[1][3].replace('.', '_') }}:e -> {{ association[1][0].replace('.', '_') }}:{{ association[0][3].replace('.', '_') }}:e [constraint=false]
+{%- for left, left_class, right, right_class in association.connectors(model_names) %}
+edge [dir=back style="" arrowhead="{{ arrow(right.strongness) }}" arrowtail="{{ arrow(left.strongness) }}"]
+{{ left_class.replace('.', '_') }}:{{ right.save_oid }}:e -> {{ right_class.replace('.', '_') }}:{{ left.save_oid }}:e [constraint=false]
+{%- endfor %}
+{%- endmacro %}
+
+{%- macro nary_association(association) -%}
+{%- set links = association.links(model_names) %}
+{%- if links %}
+{{ association.save_oid }} [shape=diamond; label=""; xlabel="{{ association.name }}"; width=0.3; height=0.3]
+edge [dir=none style=""]
+{%- for end, class_tid in links %}
+{{ association.save_oid }} -> {{ class_tid.replace('.', '_') }} [label="{{ end.name }}"; headlabel="{{ end.multiplicity }}"]
+{%- endfor %}
+{%- endif %}
 {%- endmacro %}
 
 {%- macro group(element_group) -%}
@@ -47,8 +60,10 @@ edge [dir=back style="" arrowhead="{{ arrow(association[1][2]) }}" arrowtail="{{
 {{ class_node(class_definition) }}
 {%- endfor %}
 {%- for item in element_group.associations %}
-{%- if item[0][0].split('.')[0] in model_names and item[1][0].split('.')[0] in model_names %}
-{{ association(item) }}
+{%- if item.is_binary %}
+{{- association(item) }}
+{%- else %}
+{{- nary_association(item) }}
 {%- endif %}
 {%- endfor %}
 {%- endmacro %}

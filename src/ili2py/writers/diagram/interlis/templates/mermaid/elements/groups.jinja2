@@ -12,8 +12,22 @@ namespace {{ path.replace('.', '_') }} {
 }
 {%- endmacro %}
 
-{%- macro association(association) -%}
-{{ association[0][0].replace('.', '_') }} "{{ association[0][1] }}" {{ association[0][2] }}--{{ association[1][2] }} "{{ association[1][1] }}" {{ association[1][0].replace('.', '_') }} : {{ association[2] }}
+{%- macro association(association, models) -%}
+{%- for left, left_class, right, right_class in association.connectors(models) %}
+{{ left_class.replace('.', '_') }} "{{ left.multiplicity }}" {{ left.strongness }}--{{ right.strongness }} "{{ right.multiplicity }}" {{ right_class.replace('.', '_') }} : {{ association.name }}
+{%- endfor %}
+{%- endmacro %}
+
+{#- mermaid has no n-ary association, a class node stands for it -#}
+{%- macro nary_association(association, models) -%}
+{%- set links = association.links(models) %}
+{%- if links %}
+class {{ association.save_oid }}["{{ association.name }}"]
+<<association>> {{ association.save_oid }}
+{%- for end, class_tid in links %}
+{{ association.save_oid }} -- "{{ end.multiplicity }}" {{ class_tid.replace('.', '_') }} : {{ end.name }}
+{%- endfor %}
+{%- endif %}
 {%- endmacro %}
 
 {%- macro inheritance(class_definition) -%}
@@ -25,12 +39,12 @@ namespace {{ path.replace('.', '_') }} {
 {%- if element_group.classes %}
 {{ namespace(element_group.path, element_group.classes) }}
 {%- endif %}
+{%- set models = model_names if filter_associations else none %}
 {%- for item in element_group.associations %}
-{%- if not filter_associations or (
-    index.index[item[0][0]].element_in_package.ref.split('.')[0] in model_names
-    and index.index[item[1][0]].element_in_package.ref.split('.')[0] in model_names
-) %}
-{{ association(item) }}
+{%- if item.is_binary %}
+{{- association(item, models) }}
+{%- else %}
+{{- nary_association(item, models) }}
 {%- endif %}
 {%- endfor %}
 {%- for class_definition in element_group.classes %}
