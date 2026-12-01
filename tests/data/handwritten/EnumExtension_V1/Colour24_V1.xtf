@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ili:transfer xmlns:ili="http://www.interlis.ch/xtf/2.4/INTERLIS" xmlns:C="http://www.interlis.ch/xtf/2.4/Colour24_V1">
+<ili:headersection><ili:models><ili:model>Colour24_V1</ili:model></ili:models><ili:sender>ili2py</ili:sender></ili:headersection>
+<ili:datasection>
+<C:Paint ili:bid="b1">
+<C:Pot ili:tid="p1"><C:Leaf>red.dark.deep</C:Leaf><C:Node>red.dark</C:Node></C:Pot>
+<C:Pot ili:tid="p2"><C:Leaf>red.light</C:Leaf><C:Node>blue</C:Node></C:Pot>
+</C:Paint>
+</ili:datasection>
+</ili:transfer>

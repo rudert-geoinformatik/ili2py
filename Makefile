@@ -12,7 +12,7 @@ DOCS_CONFIGURATION = docs/mkdocs.yml
 # Package name
 PACKAGE = ili2py
 
-TEST_MODEL_TARGETS = $(patsubst %.ili,%.imd,$(shell find tests/data/models -type f -name "*.ili"))
+TEST_MODEL_TARGETS = $(patsubst %.ili,%.imd,$(shell find tests/data/models tests/data/handwritten -type f -name "*.ili"))
 
 # ili2c (IMD generation, tests/data/Makefile)
 ILI2C_VERSION ?= 5.6.9

@@ -1,0 +1,11 @@
+INTERLIS 2.3;
+
+MODEL Blackbox23_V1 (en) AT "https://ili2py.test" VERSION "2025-01-01" =
+  TOPIC Boxes =
+    CLASS Box =
+      Xml : BLACKBOX XML;
+      Bin : BLACKBOX BINARY;
+      from : TEXT*10;
+    END Box;
+  END Boxes;
+END Blackbox23_V1.

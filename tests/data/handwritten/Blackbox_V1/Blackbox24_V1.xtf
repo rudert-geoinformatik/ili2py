@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ili:transfer xmlns:ili="http://www.interlis.ch/xtf/2.4/INTERLIS" xmlns:B="http://www.interlis.ch/xtf/2.4/Blackbox24_V1">
+<ili:headersection><ili:models><ili:model>Blackbox24_V1</ili:model></ili:models><ili:sender>ili2py</ili:sender></ili:headersection>
+<ili:datasection>
+<B:Boxes ili:bid="b1">
+<B:Box ili:tid="o1">
+<B:Xml><note xmlns="urn:x"><to>me</to></note></B:Xml>
+<B:Bin>aWxpMnB5</B:Bin>
+<B:from>here</B:from>
+</B:Box>
+</B:Boxes>
+</ili:datasection>
+</ili:transfer>

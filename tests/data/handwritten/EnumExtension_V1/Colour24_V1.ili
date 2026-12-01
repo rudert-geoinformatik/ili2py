@@ -1,0 +1,15 @@
+INTERLIS 2.4;
+
+MODEL Colour24_V1 (en) AT "https://ili2py.test" VERSION "2025-01-01" =
+  DOMAIN
+    Colour = (red, green, blue);
+    Shade EXTENDS Colour = (red (dark, light), blue (navy));
+    Tone EXTENDS Shade = (red (dark (deep, dim)));
+    AnyTone = ALL OF Tone;
+  TOPIC Paint =
+    CLASS Pot =
+      Leaf : Tone;
+      Node : AnyTone;
+    END Pot;
+  END Paint;
+END Colour24_V1.

@@ -42,11 +42,17 @@ class TestRuntimeXtf:
             "models/Nutzungsplanung_V1_2/Nutzungsplanung_V1_2.imd",
             "models/Richtplan_erneuerbare_Energien_V1_0/PlanDirecteurEnergiesRenouvelables_V1.imd",
             "models/Leitungskataster/SIA405_LKMap_2015_2_d-20180427.imd",
+            "handwritten/Blackbox_V1/Blackbox23_V1.imd",
+            "handwritten/Ring23_V1/Ring23_V1.imd",
+            "handwritten/Associations_V1/Assoc23_V1.imd",
             # 2.4
             "models/SZ_Waldreservate_V3/SZ_Waldreservate_V3.imd",
             "models/DMAVTYM_Alles_V1_1/DMAVTYM_Alles_V1_1.imd",
             "models/IncrementalTransfer/DataTest1.imd",
             "models/Hazard_Mapping_V1_3/Hazard_Mapping_V1_3.imd",
+            "handwritten/Blackbox_V1/Blackbox24_V1.imd",
+            "handwritten/Associations_V1/Assoc24_V1.imd",
+            "handwritten/EnumExtension_V1/Colour24_V1.imd",
         ],
     )
     def test_runtime_writes_what_rendered_writes(

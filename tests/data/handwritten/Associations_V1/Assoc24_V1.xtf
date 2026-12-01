@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ili:transfer xmlns:ili="http://www.interlis.ch/xtf/2.4/INTERLIS" xmlns:A="http://www.interlis.ch/xtf/2.4/Assoc24_V1">
+<ili:headersection><ili:models><ili:model>Assoc24_V1</ili:model></ili:models><ili:sender>ili2py</ili:sender></ili:headersection>
+<ili:datasection>
+<A:Links ili:bid="b1">
+<A:Building ili:tid="g1"><A:Name>Town hall</A:Name></A:Building>
+<A:Address ili:tid="a1"><A:Street>Main</A:Street><A:Building ili:ref="g1"><A:BuildingAddress><A:Since>2001</A:Since><A:Kind>main</A:Kind></A:BuildingAddress></A:Building></A:Address>
+<A:Owner ili:tid="o1"><A:Name>Town</A:Name></A:Owner>
+<A:Ownership ili:tid="c8a1a9c2-3c7e-4b5f-9d6e-1f2a3b4c5d6e"><A:Owner ili:ref="o1"/><A:Building ili:ref="g1"/><A:Share>50</A:Share></A:Ownership>
+</A:Links>
+</ili:datasection>
+</ili:transfer>

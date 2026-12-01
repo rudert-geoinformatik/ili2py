@@ -1699,9 +1699,21 @@ class Enumeration(Base):
         return values, value_translations, value_docs
 
     @classmethod
-    def from_imd(cls, imd_enum_type: EnumType, index: Index):
-        matched_imd_enum_tree_value_type = cls.enum_tree_value_type(
-            mandatory(imd_enum_type.tid), index
+    def from_imd(cls, imd_enum_type: EnumType, index: Index, as_tree: bool = True):
+        """
+        The enumeration of an EnumType. If an `ALL OF` refers to it, it becomes that tree
+        (every node a value) under the identifier of the `ALL OF`, unless `as_tree` is False.
+
+        Args:
+            imd_enum_type: The enumeration.
+            index: The index of the IMD.
+            as_tree: If an `ALL OF` referring to it makes it a tree.
+
+        Returns:
+            The enumeration.
+        """
+        matched_imd_enum_tree_value_type = (
+            cls.enum_tree_value_type(mandatory(imd_enum_type.tid), index) if as_tree else None
         )
         tree = matched_imd_enum_tree_value_type is not None
         values, value_translations, value_docs = cls.enum_values(imd_enum_type, index, tree)
@@ -1789,6 +1801,12 @@ class Module(Base):
                 and imd_enumeration.element_in_package.ref == tid
             ):
                 enumerations.append(Enumeration.from_imd(imd_enumeration, index))
+                if Enumeration.enum_tree_value_type(mandatory(imd_enumeration.tid), index):
+                    # the domain itself is a type of its own next to its ALL OF tree, an
+                    # attribute of the domain takes the leaves only
+                    enumerations.append(
+                        Enumeration.from_imd(imd_enumeration, index, as_tree=False)
+                    )
         coord_types = []
         for imd_coord_type in cls.get_element_of_type_from_list(
             ImdCoordType, imd_model_data.choice

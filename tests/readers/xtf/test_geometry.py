@@ -15,6 +15,7 @@ from ili2py.readers.xtf.geometry import (
     MultiPolyline,
     MultiSurface,
     Polyline,
+    Ring,
     Surface,
 )
 
@@ -110,7 +111,9 @@ class TestPolyline:
         assert polyline_with_arc.arc(0) is None
 
     def test_vertices_come_in_the_types_of_the_axes(self, integer_east_spec):
-        polyline = Polyline.with_spec(integer_east_spec)(array("d", [1.0, 0.5, 2.0, 0.25]), 2, {})
+        polyline = Polyline.with_spec(integer_east_spec)(
+            array("d", [1.0, 0.5, 2.0, 0.25]), 2, {}
+        )
         # the first axis is an int, by index and by iterating
         assert polyline.vertex(0) == (1, 0.5)
         assert [type(value) for value in polyline.vertex(0)] == [int, float]
@@ -123,6 +126,37 @@ class TestSurface:
         surface = Surface([polyline_with_arc])
         assert surface.boundaries == [polyline_with_arc]
         assert surface == Surface([polyline_with_arc])
+
+
+class TestRing:
+    def test_answers_as_one_polyline(self):
+        # an INTERLIS 2.3 boundary of two polylines, the second one starts where the first
+        # ends and closes the ring with an arc
+        ring = Ring(
+            [
+                Polyline(array("d", [0.0, 0.0, 10.0, 0.0]), 2, {}),
+                Polyline(array("d", [10.0, 0.0, 10.0, 10.0, 0.0, 0.0]), 2, {1: (12.0, 5.0)}),
+            ]
+        )
+        assert isinstance(ring, PolylineAccess)
+        # the vertex where the two meet counts once
+        assert list(ring) == [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 0.0)]
+        assert len(ring) == 4
+        # the arc moves along with its vertex
+        assert ring.arc(2) == (12.0, 5.0)
+        assert ring.arc(1) is None
+        assert ring.vertex(-1) == (0.0, 0.0)
+
+    def test_keeps_its_polylines(self):
+        first = Polyline(array("d", [0.0, 0.0, 1.0, 0.0]), 2, {})
+        second = Polyline(array("d", [1.0, 0.0, 0.0, 0.0]), 2, {})
+        # the polylines stay as read, so the ring is written the same way again
+        assert Ring([first, second]).parts == [first, second]
+
+    def test_is_no_multi_polyline(self):
+        # a ring is one line, tools must not take it for several
+        ring = Ring([Polyline(array("d", [0.0, 0.0, 1.0, 0.0]), 2, {})])
+        assert not isinstance(ring, MultiPolylineAccess)
 
 
 class TestAccess:

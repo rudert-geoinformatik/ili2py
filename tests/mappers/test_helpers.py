@@ -91,3 +91,77 @@ def test_translated_model(resource_path_root, name, original):
     )
     translated = index.translated_model(name)
     assert (translated.original if translated else None) == original
+
+
+@pytest.fixture(scope="module")
+def colour_index(resource_path_root) -> Index:
+    # Colour = (red, green, blue), Shade EXTENDS Colour, Tone EXTENDS Shade, AnyTone = ALL OF Tone
+    return read_index(resource_path_root, "handwritten/EnumExtension_V1/Colour24_V1.imd")
+
+
+class TestEnumNodePaths:
+    @pytest.mark.parametrize(
+        "enum_type_tid, values",
+        [
+            ("Colour24_V1.Colour", ["red", "green", "blue"]),
+            # the IMD lists only the refined nodes, the other values come from the base
+            (
+                "Colour24_V1.Shade",
+                ["red", "red.dark", "red.light", "green", "blue", "blue.navy"],
+            ),
+            # two levels deep: Tone refines red.dark of Shade, red.light stays
+            (
+                "Colour24_V1.Tone",
+                [
+                    "red",
+                    "red.dark",
+                    "red.dark.deep",
+                    "red.dark.dim",
+                    "red.light",
+                    "green",
+                    "blue",
+                    "blue.navy",
+                ],
+            ),
+        ],
+    )
+    def test_values_of_an_extended_enumeration(self, colour_index, enum_type_tid, values):
+        # every node of the tree in the order of the enumeration, the leaves are the paths
+        # no other one continues
+        paths = colour_index.enum_node_paths(enum_type_tid)
+        assert [colour_index.enum_value_of(path) for path in paths] == values
+
+    def test_a_path_names_the_nodes(self, colour_index):
+        paths = colour_index.enum_node_paths("Colour24_V1.Shade")
+        # the refinement is a node of the extension, the value kept is one of the base
+        assert paths[1] == ("Colour24_V1.Shade.TOP.red", "Colour24_V1.Shade.TOP.red.dark")
+        assert paths[3] == ("Colour24_V1.Colour.TOP.green",)
+
+
+class TestInheritsOid:
+    @pytest.mark.parametrize(
+        "class_tid, inherits",
+        [
+            # Katalogeintrag defines OID AS INTERLIS.UUIDOID itself
+            ("SZ_Lebensraum_Fisch_V2.Stammdaten.Katalogeintrag", False),
+            # Lebensraumeignung extends it, the IMD has no OID at the extension
+            ("SZ_Lebensraum_Fisch_V2.Stammdaten.Lebensraumeignung", True),
+        ],
+    )
+    def test_an_extension_inherits_the_oid(self, resource_path_root, class_tid, inherits):
+        index = read_index(
+            resource_path_root, "models/SZ_Lebensraum_Fisch_V2/SZ_Lebensraum_Fisch_V2.imd"
+        )
+        assert index.inherits_oid(class_tid) is inherits
+
+
+class TestTransferOrder:
+    def test_roles_come_before_the_attributes_of_an_association(self, resource_path_root):
+        index = read_index(resource_path_root, "handwritten/Associations_V1/Assoc23_V1.imd")
+        positions = index.transfer_order("Assoc23_V1.Links.Ownership")
+        # ili2c transfers the roles first, then the attribute Share
+        assert sorted(positions, key=positions.get) == [
+            "Assoc23_V1.Links.Ownership.Owner",
+            "Assoc23_V1.Links.Ownership.Building",
+            "Assoc23_V1.Links.Ownership.Share",
+        ]

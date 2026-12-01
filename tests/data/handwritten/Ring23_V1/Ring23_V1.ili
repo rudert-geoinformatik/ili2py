@@ -1,0 +1,11 @@
+INTERLIS 2.3;
+
+MODEL Ring23_V1 (en) AT "https://ili2py.test" VERSION "2025-01-01" =
+  DOMAIN
+    Coord = COORD 0.000 .. 100.000, 0.000 .. 100.000;
+  TOPIC Rings =
+    CLASS Parcel =
+      Area : SURFACE WITH (STRAIGHTS, ARCS) VERTEX Coord WITHOUT OVERLAPS > 0.001;
+    END Parcel;
+  END Rings;
+END Ring23_V1.

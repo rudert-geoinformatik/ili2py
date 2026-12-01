@@ -1,0 +1,27 @@
+INTERLIS 2.4;
+
+MODEL Assoc24_V1 (en) AT "https://ili2py.test" VERSION "2025-01-01" =
+  TOPIC Links =
+    CLASS Building =
+      Name : TEXT*20;
+    END Building;
+    CLASS Address =
+      Street : TEXT*20;
+    END Address;
+    ASSOCIATION BuildingAddress =
+      Building -- {0..1} Building;
+      Address -- {0..*} Address;
+      Since : TEXT*10;
+      Kind : (main, side);
+    END BuildingAddress;
+    CLASS Owner =
+      Name : TEXT*20;
+    END Owner;
+    ASSOCIATION Ownership =
+      OID AS INTERLIS.UUIDOID;
+      Owner -- {0..*} Owner;
+      Building -- {0..*} Building;
+      Share : 0 .. 100;
+    END Ownership;
+  END Links;
+END Assoc24_V1.
