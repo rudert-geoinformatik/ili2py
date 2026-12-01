@@ -16,6 +16,7 @@ The geometric fields are known from the classes: `metadata["geometric"]["is_geom
 the field, as rendered for every attribute.
 """
 
+import logging
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, fields
 from typing import Any, Protocol, cast
@@ -24,10 +25,12 @@ from lxml import etree  # type: ignore[import-untyped]
 from xsdata.exceptions import ParserError
 from xsdata.formats.dataclass.models.elements import XmlMeta
 from xsdata.formats.dataclass.parsers import XmlParser
+from xsdata.formats.dataclass.parsers.bases import Parsed
 from xsdata.formats.dataclass.parsers.config import ParserConfig
 from xsdata.formats.dataclass.parsers.handlers import LxmlEventHandler
 from xsdata.formats.dataclass.parsers.handlers.lxml import EVENTS
-from xsdata.formats.dataclass.parsers.nodes import ElementNode
+from xsdata.formats.dataclass.parsers.mixins import XmlNode
+from xsdata.formats.dataclass.parsers.nodes import ElementNode, SkipNode
 from xsdata.models.enums import EventType
 
 
@@ -252,7 +255,45 @@ class GeometryLxmlEventHandler(XtfLxmlEventHandler):
 
 
 @dataclass
-class GeometryXmlParser(XmlParser):
+class XtfXmlParser(XmlParser):
+    """
+    XmlParser of an XTF. With `fail_on_unknown_properties` off, xsdata skips an element the
+    classes do not know (`SkipNode`) without a word, e.g. the object of a class or view the
+    library has no class for. Here it is logged, so data is not lost silently.
+    """
+
+    handler: type[LxmlEventHandler] = field(default=XtfLxmlEventHandler)
+
+    def start(
+        self,
+        clazz: type | None,
+        queue: list[XmlNode],
+        objects: list[Parsed],
+        qname: str,
+        attrs: dict,
+        ns_map: dict,
+    ) -> None:
+        """
+        Queues the node of the element as xsdata does and warns if the element is skipped.
+        The elements below a skipped one are skipped as well, they are not reported again.
+
+        Args:
+            clazz: The class of the root element, located if None.
+            queue: The nodes of the open elements.
+            objects: The bound objects so far.
+            qname: The qualified name of the element.
+            attrs: The attributes of the element.
+            ns_map: The namespace prefixes of the element.
+        """
+        super().start(clazz, queue, objects, qname, attrs, ns_map)
+        if len(queue) > 1 and isinstance(queue[-1], SkipNode):
+            parent = queue[-2]
+            if isinstance(parent, ElementNode):
+                logging.warning(f"Unknown element {qname} in {parent.meta.qname} is skipped")
+
+
+@dataclass
+class GeometryXmlParser(XtfXmlParser):
     """
     XmlParser which does things in 2 rounds.
     1. leaves the geometric fields and only parses the items not related to geometries
