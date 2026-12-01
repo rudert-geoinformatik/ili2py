@@ -5,6 +5,7 @@ transfer version. The models and XTFs are small ones of ili2py, see their Readme
 """
 
 import io
+import logging
 from collections.abc import Iterator
 from enum import Enum
 from pathlib import Path
@@ -46,6 +47,36 @@ def colour_model(resource_path_root) -> Iterator[tuple[RuntimeLibrary, Path]]:
     folder = Path(resource_path_root) / "handwritten/EnumExtension_V1"
     with RuntimeLibrary.from_imd(folder / "Colour24_V1.imd", "colours") as library:
         yield library, folder / "Colour24_V1.xtf"
+
+
+@pytest.fixture(scope="module", params=["Views23_V1", "Views24_V1"])
+def views_model(resource_path_root, request) -> Iterator[tuple[RuntimeLibrary, Path]]:
+    folder = Path(resource_path_root) / "handwritten/Views_V1"
+    with RuntimeLibrary.from_imd(folder / f"{request.param}.imd", "views") as library:
+        yield library, folder / f"{request.param}.xtf"
+
+
+@pytest.fixture
+def xtf_with_object_of_virtual_view(views_model, tmp_path) -> Path:
+    # the XTF of the views with an object of ViewInTopic, a view of a normal topic which is
+    # never transferred, so the library has no class for it
+    library, xtf = views_model
+    object_of_virtual_view = {
+        "2.3": (
+            "</Views23_V1.TopicA>",
+            '<Views23_V1.TopicA.ViewInTopic TID="oid7"><attr1>x</attr1>'
+            "</Views23_V1.TopicA.ViewInTopic></Views23_V1.TopicA>",
+        ),
+        "2.4": (
+            "</Views24_V1:TopicA>",
+            '<Views24_V1:ViewInTopic ili:tid="oid7"><Views24_V1:attr1>x</Views24_V1:attr1>'
+            "</Views24_V1:ViewInTopic></Views24_V1:TopicA>",
+        ),
+    }
+    end_of_basket, with_object = object_of_virtual_view[library.ili_version]
+    target = tmp_path / xtf.name
+    target.write_text(xtf.read_text().replace(end_of_basket, with_object))
+    return target
 
 
 @pytest.fixture
@@ -203,3 +234,53 @@ class TestGeometryDocstrings:
             arc.__doc__
             == "This is an intermediate class which simplifies parsing of XTF later."
         )
+
+
+class TestViews:
+    def test_objects_of_a_view_topic_are_read(self, views_model, strict_backend):
+        library, xtf = views_model
+        _, view_basket = library.read(xtf, strict_backend).datasection.baskets
+        view_all_of, _, view_selection, _ = view_basket.elements
+        # the objects are of the view classes, with their TID and the attributes of the view,
+        # the XTF is named like the model
+        assert isinstance(
+            view_all_of, library.class_of_oid(f"{xtf.stem}.TopicViewA.ViewAllOf")
+        )
+        tid = view_all_of.TID if library.ili_version == "2.3" else view_all_of.tid
+        assert tid == "oid3"
+        assert (view_all_of.attr1, view_all_of.attr2, view_all_of.attr3) == ("text1", 10, "te")
+        assert view_selection.attr2 == 10
+
+    def test_written_views_read_the_same(self, views_model, strict_backend):
+        library, xtf = views_model
+        transfer = library.read(xtf, strict_backend)
+        out = io.StringIO()
+        library.write(transfer, out, backend=strict_backend)
+        # we read what was written and expect the very same objects
+        assert library.read(io.BytesIO(out.getvalue().encode()), strict_backend) == transfer
+
+    def test_an_object_of_a_virtual_view_fails(
+        self, views_model, xtf_with_object_of_virtual_view, strict_backend
+    ):
+        library, _ = views_model
+        # the default and the strict config do not drop what no class knows
+        with pytest.raises(ParserError, match="Unknown property .*ViewInTopic"):
+            library.read(xtf_with_object_of_virtual_view, strict_backend)
+
+    def test_an_object_of_a_virtual_view_is_skipped_with_a_warning(
+        self, views_model, xtf_with_object_of_virtual_view, caplog
+    ):
+        library, _ = views_model
+        lenient_backend = XsdataBackend(
+            parser_config=ParserConfig(fail_on_unknown_properties=False)
+        )
+        with caplog.at_level(logging.WARNING):
+            transfer = library.read(xtf_with_object_of_virtual_view, lenient_backend)
+        # the two objects of ClassA are read, the one of ViewInTopic is gone
+        class_basket, _ = transfer.datasection.baskets
+        assert len(class_basket.elements) == 2
+        # but it is told, once for the object and not for its attribute
+        warnings = [record.getMessage() for record in caplog.records]
+        assert len(warnings) == 1
+        assert "ViewInTopic" in warnings[0]
+        assert "is skipped" in warnings[0]
