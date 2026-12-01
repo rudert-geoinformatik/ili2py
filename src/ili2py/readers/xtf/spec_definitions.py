@@ -86,7 +86,14 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
     def field_name(attribute: Attribute) -> str:
         """
         The python name of the field of an attribute. A python keyword gets an underscore,
-        the XML name stays the attribute name (both transfer versions).
+        the XML name stays the attribute name (both transfer versions). An attribute named
+        `from` would not even let the class be created otherwise.
+
+        Args:
+            attribute: The attribute.
+
+        Returns:
+            The python name.
         """
         if keyword.iskeyword(attribute.name):
             return f"{attribute.name}_"
@@ -289,7 +296,8 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
         """
         A class, structure or association. What an attribute brings along (its enumeration,
         line type or structure) is nested in the class body, as the template does it, so the
-        fields find it by its short name.
+        fields find it by its short name. An embedded association is no object of its own,
+        it hands over to `embedded_association_spec`.
 
         Args:
             definition: The class.

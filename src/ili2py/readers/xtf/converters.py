@@ -1,6 +1,6 @@
 """
-xsdata converters for the special types of the python classes reading XTF, rendered (see
-`writers.py.render`) or built at runtime (see `readers.xtf.runtime`).
+xsdata converters for the special types and the enumerations of the python classes reading
+XTF, rendered (see `writers.py.render`) or built at runtime (see `readers.xtf.runtime`).
 """
 
 import importlib
@@ -98,8 +98,9 @@ def registered_types(
     """
     Registers the special types as xsdata converters and unregisters them on exit. xsdata
     supports only registered types, models and enums, without it e.g. a TID typed with
-    INTERLIS.UUIDOID fails. Reading and writing have to happen inside, the parser and the
-    serializer build their own context.
+    INTERLIS.UUIDOID fails. The enumerations are `(str, Enum)`, xsdata would take them for
+    text, so they get a converter of their own as well. Reading and writing have to happen
+    inside, the parser and the serializer build their own context.
 
     Types registered already (e.g. by an enclosing block) are left to their owner, so the
     blocks can be nested. The converter registry of xsdata is global per process, it is not
@@ -135,10 +136,11 @@ def registered_converters(
     library_name: str, converters: dict[type, Converter] | None = None
 ) -> Iterator[None]:
     """
-    Registers the special types of a library as xsdata converters, see `registered_types`.
-    A library built at runtime knows its special types itself and offers them as
+    Registers the special types and the enumerations of a library as xsdata converters, see
+    `registered_types`. A library built at runtime knows them itself and offers them as
     `registered_converters` of its module (`readers.xtf.runtime`), a rendered one has them in
-    its modules `convertable_types` and `references`.
+    its modules `convertable_types` and `references`. A library rendered before the
+    enumerations were listed there still reads, its values just stay plain text.
 
     Args:
         library_name: The name of the library, it has to be importable.

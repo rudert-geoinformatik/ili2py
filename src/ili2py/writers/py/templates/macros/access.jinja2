@@ -65,6 +65,7 @@ def arc(self, index: int) -> "tuple | None":
     return self.polyline.arc(index)
 {%- endmacro %}
 
+{#- a BOUNDARY of INTERLIS 2.3, its polylines answer as one ring -#}
 {%- macro ring_access() -%}
 @property
 def ring_vertices(self) -> list:

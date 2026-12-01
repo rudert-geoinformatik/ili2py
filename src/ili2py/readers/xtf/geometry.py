@@ -3,8 +3,9 @@ Compact geometry of XTF data, the values of the geometric fields of the rendered
 read with compact geometry (`xsdata_backend.XsdataBackend`).
 
 Each geometry (COORD, POLYLINE, SURFACE, MULTI*) is one value instead of one object per XML
-element. The module is plain python, it does not know how an XTF is read or written. That is
-the task of a backend (see `backend.XtfBackend`), e.g. `xsdata_backend`.
+element. A boundary of INTERLIS 2.3 made of several POLYLINEs stays a `Ring` of them, so it is
+written the way it was read. The module is plain python, it does not know how an XTF is read
+or written. That is the task of a backend (see `backend.XtfBackend`), e.g. `xsdata_backend`.
 
 The values are kept as `float`, `float(text)` keeps the value of the transfer exactly (shortest
 repr). The precision of the axes is in `CoordSpec`.

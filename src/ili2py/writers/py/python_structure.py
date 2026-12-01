@@ -770,6 +770,7 @@ class Class(Base):
     """Represents imd Class"""
 
     oid: Attribute | None = field(default=None)
+    # extends a class with OID, the TID field comes from there (`Index.inherits_oid`)
     inherits_oid: bool = field(default=False)
     # an association embedded in the classes it links, its class is the one of the role element
     embedded: bool = field(default=False)
