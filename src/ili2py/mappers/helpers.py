@@ -180,12 +180,8 @@ class Index:
             value is the list of the tids of the attributes using it.
         class_class_attribute: The key is the tid of Class of Kind Class and value is a list of
             tid's to the AttrOrParam which has attr_parent defined.
-        class_class_parameter: The key is the tid of Class of Kind Class and value is a list of
-            tid's to the AttrOrParam which has param_parent defined.
         class_association_attribute: The key is the tid of Class of Kind Association and value
             is a list of tid's to the AttrOrParam which has attr_parent defined.
-        class_association_parameter: The key is the tid of Class of Kind Association and value
-            is a list of tid's to the AttrOrParam which has param_parent defined.
         geometric_attributes: The tids of the attributes of a coord or line type.
         geometric_attributes_multi: The ones of them which are MULTI (INTERLIS 2.4), or a BAG
             or LIST of a structure holding a geometry.
@@ -204,15 +200,11 @@ class Index:
             kind Class. This is the the embedded reference, where the actual class gets the
             role as additional attribute in the transfer. It is taken from the IMD (Role with
             EmbeddedTransfer and TransferElement of the class), see `prepare_embedded_roles`.
-        association_as_class_ref_attributes: Never filled, a leftover of an earlier way to
-            decide the embedding.
         association_bucket: Key is the tid of an association, value is the list of its roles as
             tuple (role tid, tid of the class the role points to, strongness, min and max of
             the multiplicity, max None for *).
         associated_classes: Key is the tid of a class, value is the list of the tids of the
             associations one of whose roles points to it.
-        aa_not_touched: The tids of the associations the old embedding rules
-            (`associations_embedded`) did not decide, more than two roles. Nobody reads it.
         oid_types: The tid's of the domains which are OID types, see `prepare_oid_types`.
         types_bucket: The elements of the IMD by the name of their metamodel class, e.g.
             `types_bucket["EnumType"]`.
@@ -278,7 +270,6 @@ class Index:
             data_section: The data section of the IMD, its ModelData and ModelTranslation
                 baskets.
         """
-        self.aa_not_touched: list = []
         self.index: dict = {}
         self.imported_p: dict = {}
         self.importing_p: dict = {}
@@ -305,9 +296,7 @@ class Index:
         self.types_used_by_attributes: dict = {}
 
         self.class_class_attribute: dict = {}
-        self.class_class_parameter: dict = {}
         self.class_association_attribute: dict = {}
-        self.class_association_parameter: dict = {}
 
         self.geometric_attributes: list = []
         self.geometric_attributes_multi: list = []
@@ -320,7 +309,6 @@ class Index:
 
         self.association_role: dict = {}
         self.association_to_class_ref_attributes: dict = {}
-        self.association_as_class_ref_attributes: dict = {}
         self.association_bucket: dict = {}
         self.associated_classes: dict = {}
 
@@ -383,8 +371,6 @@ class Index:
         self.root_model: str = self.models[-1]
         self.depth_tree.append([self.root_model])
         self.assemble_depth_tree(self.root_model, [self.root_model])
-        # evaluated for its side effect: fills self.aa_not_touched
-        _ = self.associations_embedded
 
     def assemble_depth_tree(self, model_name: str, visited_models: list):
         """
@@ -506,7 +492,6 @@ class Index:
         elif isinstance(element, AttrOrParam):
             self.handle_attr_or_param(element)
             self.handle_geometric(element)
-            self.handle_multivalue_type(element)
         elif isinstance(element, MetaAttribute):
             self.handle_metaattribute(element)
         elif isinstance(element, Dependency):
@@ -1038,8 +1023,7 @@ class Index:
         """
         Adds an attribute (or a parameter) to the class or association it belongs to, see
         `class_class_attribute` and `class_association_attribute`. A parameter is added to the
-        attributes as well, `class_class_parameter` and `class_association_parameter` stay
-        empty.
+        attributes as well, they are written the same way in the transfer.
 
         Args:
             element: The attribute or parameter.
@@ -1228,16 +1212,6 @@ class Index:
                     f"Element {element.tid} has no attr_parent or attr_parent.ref is None"
                 )
 
-    def handle_multivalue_type(self, element: AttrOrParam):
-        """
-        Does nothing yet, BAG and LIST OF are taken from the attribute types where they are
-        needed.
-
-        Args:
-            element: The attribute.
-        """
-        pass
-
     def enum_node_paths(self, enum_type_tid: str) -> list[tuple[str, ...]]:
         """
         The values of an enumeration as paths of the tids of their EnumNodes, depth first,
@@ -1358,159 +1332,6 @@ class Index:
                 )
                 return True
         return False
-
-    @property
-    def association_classes(self) -> dict:
-        """
-        Delivers all associations which represent own classes as defined in the reference
-        manual of INTERLIS.
-
-        Returns:
-            A dictionary where the key is the association oid and the value is a list of tuples
-            defining the attributes of the association and its roles.
-        """
-        association_classes: dict = {}
-        for association_oid in self.association_bucket:
-            association_object = self.index[association_oid]
-            role_definitions = self.association_bucket[association_oid]
-            maxes = []
-            logging.debug(f"Deciding if association is own class {association_object}")
-            for _role_oid, referenced_class_oid, _strongness, _min, max in role_definitions:
-                if max is None or max > 1:
-                    maxes.append(referenced_class_oid)
-            if len(role_definitions) > 2:
-                association_classes[association_oid] = role_definitions
-                logging.debug("    Association has > 2 roles => own class")
-            elif len(maxes) == len(role_definitions):
-                association_classes[association_oid] = role_definitions
-                logging.debug("    Multiplicities are > 1 for all roles => own class")
-            elif len(maxes) == 1:
-                class_object = self.index[maxes[0]]
-                if (
-                    class_object.element_in_package.ref
-                    != association_object.element_in_package.ref
-                ):
-                    association_classes[association_oid] = role_definitions
-                    logging.debug(
-                        "    One roles multiplicity is > 1 but cant be embedded because "
-                        f"target class {class_object} is in an other topic than the base "
-                        f"association {association_object} => own class"
-                    )
-            elif len(maxes) == 0:
-                logging.debug("    Multiplicities are <= 1 for all roles")
-                class_object2 = self.index[role_definitions[1][1]]
-                class_object1 = self.index[role_definitions[0][1]]
-                if (
-                    class_object2.element_in_package.ref
-                    != association_object.element_in_package.ref
-                    != class_object1.element_in_package.ref
-                ):
-                    logging.debug(
-                        f"        Both target classes {class_object2} {class_object1} are in "
-                        f"different topic than base association {association_object} => own "
-                        "class"
-                    )
-            elif hasattr(association_object, "oid") and association_object.oid is not None:
-                association_classes[association_oid] = role_definitions
-                logging.debug("    Association has OID => own class")
-            elif len(self.class_subclassed_by.get(association_object.tid, [])) > 0:
-                association_classes[association_oid] = role_definitions
-                logging.debug(
-                    "    Associaction has Subclasses, we construct a class for validity "
-                    "reason "
-                    f"(Dataclasses) {association_object} => own class"
-                )
-        return association_classes
-
-    @property
-    def associations_embedded(self):
-        """
-        The embedding of associations as it was decided before ili2c told it in the IMD, by
-        the multiplicities (ili2-refman_2006-04-13_d.pdf, 3.3.9). Key is the tid of the class
-        the role is embedded in, value the list of the role tuples (see
-        `association_bucket`). Replaced by `association_to_class_ref_attributes`
-        (`prepare_embedded_roles`), it is only evaluated for `aa_not_touched` any more.
-
-        Returns:
-            The embedded roles per class.
-        """
-        associations_embedded: dict = {}
-        association_classes = self.association_classes
-        for association_oid in self.association_bucket:
-            association_object = self.index[association_oid]
-            logging.debug(f"Deciding if association gets embedded {association_object}")
-            role_definitions = self.association_bucket[association_oid]
-            if association_oid not in association_classes:
-                if len(role_definitions) == 2:
-                    # we check only the associations which are not already clearly own classes
-                    # and regarding reference manual only associations with 2 members are
-                    # candidates to be embedded.
-                    logging.debug(
-                        "   Association has 2 Role definitions, checking how to embedd..."
-                    )
-                    maxes = []
-                    roles = {}
-                    for role_definition in role_definitions:
-                        multiplicity_max = role_definition[-1]
-                        if multiplicity_max is None or multiplicity_max > 1:
-                            maxes.append(role_definition)
-                        roles[role_definition[0]] = role_definition
-                    if len(maxes) == 1:
-                        if maxes[0][1] not in associations_embedded:
-                            associations_embedded[maxes[0][1]] = []
-                        associations_embedded[maxes[0][1]].append(
-                            self.switch(roles, maxes[0][0])
-                        )
-                        logging.debug(
-                            "   Embedding at target class vice versa the multiplicity > 1"
-                        )
-                    elif len(maxes) == 0:
-                        class_object2 = self.index[role_definitions[1][1]]
-                        class_object1 = self.index[role_definitions[0][1]]
-                        if (
-                            class_object2.element_in_package.ref
-                            == association_object.element_in_package.ref
-                        ):
-                            if class_object2.tid not in associations_embedded:
-                                associations_embedded[class_object2.tid] = []
-                            associations_embedded[class_object2.tid].append(
-                                role_definitions[0]
-                            )
-                            logging.debug(
-                                "   Embedding at target class 2 vice versa the multiplicity "
-                                "<= 1"
-                            )
-                        elif (
-                            class_object1.element_in_package.ref
-                            == association_object.element_in_package.ref
-                        ):
-                            if class_object1.tid not in associations_embedded:
-                                associations_embedded[class_object1.tid] = []
-                            associations_embedded[class_object1.tid].append(
-                                role_definitions[1]
-                            )
-                            logging.debug(
-                                "   Embedding at target class 1 vice versa the multiplicity "
-                                "<= 1"
-                            )
-                else:
-                    self.aa_not_touched.append(association_oid)
-
-        return associations_embedded
-
-    def switch(self, d, key):
-        """
-        The other one of two items, e.g. the opposite role of an association.
-
-        Args:
-            d: A dict of exactly two items.
-            key: The key of the one item.
-
-        Returns:
-            The value of the other item.
-        """
-        k1, k2 = d.keys()
-        return d[k2] if key == k1 else d[k1]
 
     def handle_translation(self, mt: ModelTranslation):
         """
