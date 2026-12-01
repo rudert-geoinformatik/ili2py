@@ -104,7 +104,7 @@ flowchart TD
     converters -->|"it does not offer "| modules["rendered: convertable_types and references modules"]
     own --> mode{"compact_geometry"}
     modules --> mode
-    mode -->|"No"| plain["XmlParser + XtfLxmlEventHandler<br/>xsdata binds every element,<br/>geometry as dataclasses"]
+    mode -->|"No"| plain["XtfXmlParser + XtfLxmlEventHandler<br/>xsdata binds every element,<br/>geometry as dataclasses"]
     mode -->|"Yes"| pass1["GeometryXmlParser, pass 1<br/>xsdata binds the objects,<br/>subtrees of geometric fields are skipped and stored"]
     pass1 --> pass2["bind_geometries(CompactGeometryBuilder), pass 2<br/>Coord, Polyline, Ring, Surface, Multi* from the stored subtrees"]
     plain --> tree["transfer object tree"]
@@ -119,6 +119,9 @@ What the backend needs to know it reads from the classes, never from the IMD:
   `convertable_types` and `references`, the module of a runtime library offers its own `registered_converters`.
 - The root element of the XTF has to be the one of the transfer class, `XtfLxmlEventHandler` checks it before
   anything is bound, an XTF of the other INTERLIS version fails with a clear error.
+- An element no class knows fails with the default configuration of xsdata. Configured to go on
+  (`fail_on_unknown_properties=False`), xsdata skips it without a word, so `XtfXmlParser` (and `GeometryXmlParser`
+  extending it) logs a warning for each skipped object.
 - The XML names of the geometry (2.3 or 2.4) are chosen by the namespace in the `Meta` of the transfer class
   (`GeometryTags.reads`).
 - Which fields hold geometry is told by `metadata["geometric"]["is_geometric"]` of the field. The precision and the
