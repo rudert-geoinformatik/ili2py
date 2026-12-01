@@ -7,4 +7,4 @@ the attribute's class:
 - `Data.Object.Geometry` is inline in a class of the topic: another package, the coord type keeps its tid
   `StructureLine24_V1.Coord2`, which the topic module resolves through its import of the model
 
-The XTF holds one `Object` with both lines.
+The XTF holds one `Object` with both lines and passes ilivalidator 1.15.0.
