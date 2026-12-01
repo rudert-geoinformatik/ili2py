@@ -240,7 +240,7 @@ class AssociationEnd(Base):
             multiplicity=AssociationEnd.render_multiplicity(
                 multiplicity.min, multiplicity.max
             ),
-            strongness=AssociationEnd.render_strongness(role.strongness),
+            strongness=AssociationEnd.render_strongness(mandatory(role.strongness)),
             classes=classes,
             language=language,
         )
@@ -351,7 +351,7 @@ class Association(Base):
             ends=[
                 AssociationEnd.from_imd(index.index[role_tid], classes, index, language)
                 for role_tid, classes in Association.classes_by_role(
-                    association.tid, index
+                    mandatory(association.tid), index
                 ).items()
             ],
             language=language,
@@ -439,7 +439,9 @@ class Class(Base):
                 attributes.append(Attribute.from_imd(attribute, index, language))
         roles = [
             AssociationEnd.from_imd(index.index[role_tid], classes, index, language)
-            for role_tid, classes in Class.opposite_roles(class_definition.tid, index).items()
+            for role_tid, classes in Class.opposite_roles(
+                mandatory(class_definition.tid), index
+            ).items()
         ]
         return cls(
             index=index,
