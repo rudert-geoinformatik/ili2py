@@ -1,0 +1,18 @@
+{#- an enumeration, the value of a member is the one of the XTF -#}
+{%- import "macros/class_body.jinja2" as body -%}
+{{ body.head(spec, bases) }}
+{{- body.docstring(spec) }}
+{%- for member in spec.members %}
+    {{ member.name }} = {{ member.value | literal }}, {{ member.translations | literal | indent(4) }}
+    {%- if member.doc %}
+    {{ member.doc | docstring }}
+    {%- endif %}
+{%- endfor %}
+
+    def __new__(cls, value: str, translations: dict[str, str]):
+        # the value stays the plain XTF value, translations are attached to each member
+        member = str.__new__(cls, value)
+        member._value_ = value
+        member.translations = translations
+        return member
+{{- body.properties(properties) }}

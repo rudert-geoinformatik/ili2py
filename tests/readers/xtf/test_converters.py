@@ -1,8 +1,12 @@
+from enum import Enum
+
 import pytest
+from xsdata.exceptions import ConverterError
 from xsdata.formats.converter import converter
 
 from ili2py.readers.xtf.converters import (
     BinBlBoxConverter,
+    EnumerationConverter,
     SpecialTypeConverter,
     registered_types,
 )
@@ -24,6 +28,16 @@ def bin_bl_box() -> type:
         pass
 
     return BinBlBox
+
+
+@pytest.fixture
+def colour() -> type:
+    # the rendered libraries write enumerations as (str, Enum), the value is the one of the XTF
+    class Colour(str, Enum):
+        RED = "red"
+        RED_DARK = "red.dark"
+
+    return Colour
 
 
 class TestSpecialTypeConverter:
@@ -67,3 +81,27 @@ class TestRegisteredTypes:
             # and it does not unregister it on exit
             assert converter.registry[uuid_oid] is outer_converter
         assert uuid_oid not in converter.registry
+
+
+class TestEnumerationConverter:
+    def test_reads_the_member_and_writes_its_value(self, colour):
+        type_converter = EnumerationConverter(colour)
+        member = type_converter.deserialize("red.dark")
+        # a member, not the plain text xsdata would give for a str subclass
+        assert member is colour.RED_DARK
+        assert type_converter.serialize(member) == "red.dark"
+
+    def test_a_value_the_enumeration_does_not_know_fails(self, colour):
+        # xsdata turns this into a converter warning, an error with fail_on_converter_warnings
+        with pytest.raises(ConverterError, match="`QUATSCH` is no value of Colour"):
+            EnumerationConverter(colour).deserialize("QUATSCH")
+
+    def test_none_stays_none(self, colour):
+        assert EnumerationConverter(colour).deserialize(None) is None
+        assert EnumerationConverter(colour).serialize(None) is None
+
+    def test_registered_with_the_types_of_a_library(self, colour, bin_bl_box):
+        with registered_types(bin_bl_box, [], enumerations=[colour]):
+            assert isinstance(converter.registry[colour], EnumerationConverter)
+        # gone again after the block
+        assert colour not in converter.registry

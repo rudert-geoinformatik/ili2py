@@ -1,0 +1,15 @@
+{#- a dataclass: classes, structures, associations, geometry and transfer elements -#}
+{%- import "macros/class_body.jinja2" as body -%}
+{%- from "macros/access.jinja2" import access -%}
+@dataclass
+{{ body.head(spec, bases) }}
+{{- body.docstring(spec) }}
+{{- body.meta(spec) }}
+{{- body.children(children) }}
+{{- body.fields(fields) }}
+{%- if spec.access %}
+
+    {{ access(spec) | indent(4) }}
+{%- endif %}
+{{- body.properties(properties) }}
+{{- body.empty_body(empty) }}

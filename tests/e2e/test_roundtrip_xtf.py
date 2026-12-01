@@ -27,7 +27,12 @@ class TestRoundtripXtf:
     @pytest.mark.parametrize(
         "imd_path",
         [
+            "handwritten/Associations_V1/Assoc23_V1.imd",
+            "handwritten/Associations_V1/Assoc24_V1.imd",
+            "handwritten/Blackbox_V1/Blackbox23_V1.imd",
+            "handwritten/Blackbox_V1/Blackbox24_V1.imd",
             "models/DMAVTYM_Alles_V1_1/DMAVTYM_Alles_V1_1.imd",
+            "handwritten/EnumExtension_V1/Colour24_V1.imd",
             "models/Elektrische_Anlagen_Nennspannung_36kV_V1_0/ElektrischeAnlagenNennspannungUeber36kV_V1.imd",
             "models/Fruchtfolgeflaechen_V1/Fruchtfolgeflaechen_V1.imd",
             "models/Gewaesserraum_V1_1/Gewaesserraum_V1_1.imd",
@@ -52,6 +57,7 @@ class TestRoundtripXtf:
             "models/Planungszonen_v1_1/Planungszonen_V1_1.imd",
             "models/Rebbaukataster_V2/LWB_Rebbaukataster_V2_0.imd",
             "models/Revitalisierung_Seeufer_V1_2/Revitalisierung_Seen_V1_2.imd",
+            "handwritten/Ring23_V1/Ring23_V1.imd",
             "models/Revitalisierungen_Fliessgewaesser_V1_2/Revitalisierung_Fliessgewaesser_V1_2.imd",
             "models/Richtplan_erneuerbare_Energien_V1_0/PlanDirecteurEnergiesRenouvelables_V1.imd",
             "models/Rodungen_Rodungsersatz_V1_1/Rodungen_V1_1.imd",

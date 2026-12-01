@@ -5,12 +5,10 @@ class "<b>{{ class_definition.name }}</b>\n<size:8>{{ class_definition.oid }}" a
     {%- for attribute in class_definition.attributes %}
     {{ attribute.name }}{{ attribute.mandatory }}: {{ attribute.type_definition }}
     {%- endfor %}
-    {%- if class_definition.oid in index.associated_classes %}
+    {%- if class_definition.roles %}
     --Roles--
-    {%- for association_oid in index.associated_classes[class_definition.oid] %}
-    {%- for role in index.association_bucket[association_oid] if role[1] != class_definition.oid %}
-    +{{ translate(role[0]).split(".")[-1] }}[{{ render_multiplicity(role[-2], role[-1]) }}]
-    {%- endfor %}
+    {%- for role in class_definition.roles %}
+    +{{ role.name }}[{{ role.multiplicity }}]
     {%- endfor %}
     {%- endif %}
 }
@@ -24,12 +22,22 @@ namespace "<b>{{ element_group.name }}</b>\n<size:8>{{ element_group.oid }}" as 
 }
 {%- endmacro %}
 
-{%- macro association(association) -%}
-{{ association[0][0] }}::{{ association[1][4] }} {{ association[0][2] }}{{ "-" * multiplier }}{{ association[1][2] }} {{ association[1][0] }}::{{ association[0][4] }}
+{#- a binary association, one line per combination of the OR alternatives of both ends -#}
+{%- macro association(association, models) -%}
+{%- for left, left_class, right, right_class in association.connectors(models) %}
+{{ left_class }}::{{ right.name }} {{ left.strongness }}{{ "-" * multiplier }}{{ right.strongness }} {{ right_class }}::{{ left.name }}
+{%- endfor %}
 {%- endmacro %}
 
-{%- macro unsupported_association(path, association) -%}
-note "Association <b>'{{ path }}.{{ association[-1] }}'</b>\n has more than 2 sides,\n this is currently not supported" as N{{ randint(1,10000) }}
+{#- an n-ary association, a diamond with a link to each end (UML notation) -#}
+{%- macro nary_association(association, models) -%}
+{%- set links = association.links(models) %}
+{%- if links %}
+diamond {{ association.oid }}
+{%- for end, class_tid in links %}
+{{ association.oid }} {{ "-" * multiplier }} "{{ end.multiplicity }}" {{ class_tid }} : {{ end.name }}
+{%- endfor %}
+{%- endif %}
 {%- endmacro %}
 
 {%- macro inheritance(class_definition) -%}
@@ -37,18 +45,16 @@ note "Association <b>'{{ path }}.{{ association[-1] }}'</b>\n has more than 2 si
 {%- endmacro %}
 
 {#- associations are only filtered by the models of their classes when filter_associations is set -#}
-{%- macro group(element_group, path, show_namespace, filter_associations=false) -%}
+{%- macro group(element_group, show_namespace, filter_associations=false) -%}
 {%- if show_namespace %}
 {{ namespace(element_group) }}
 {%- endif %}
+{%- set models = model_names if filter_associations else none %}
 {%- for item in element_group.associations %}
-{%- if len(item) != 3 %}
-    {{ unsupported_association(path, item) }}
-{%- elif not filter_associations or (
-    index.index[item[0][0]].element_in_package.ref.split('.')[0] in model_names
-    and index.index[item[1][0]].element_in_package.ref.split('.')[0] in model_names
-) %}
-{{ association(item) }}
+{%- if item.is_binary %}
+{{- association(item, models) }}
+{%- else %}
+{{- nary_association(item, models) }}
 {%- endif %}
 {%- endfor %}
 {%- for class_definition in element_group.classes %}

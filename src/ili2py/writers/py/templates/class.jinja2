@@ -1,0 +1,6 @@
+{#- a plain class extending a python type: domain types and the BLACKBOX types -#}
+{%- import "macros/class_body.jinja2" as body -%}
+{{ body.head(spec, bases) }}
+{{- body.docstring(spec) }}
+{{- body.properties(properties) }}
+{{- body.empty_body(empty) }}

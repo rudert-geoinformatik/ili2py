@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TRANSFER xmlns="http://www.interlis.ch/INTERLIS2.3">
+<HEADERSECTION SENDER="ili2py" VERSION="2.3"><MODELS><MODEL NAME="Blackbox23_V1" VERSION="2025-01-01" URI="https://ili2py.test"/></MODELS></HEADERSECTION>
+<DATASECTION>
+<Blackbox23_V1.Boxes BID="b1">
+<Blackbox23_V1.Boxes.Box TID="o1">
+<Xml><XMLBLBOX><note xmlns="urn:x"><to>me</to></note></XMLBLBOX></Xml>
+<Bin><BINBLBOX>aWxpMnB5</BINBLBOX></Bin>
+<from>here</from>
+</Blackbox23_V1.Boxes.Box>
+</Blackbox23_V1.Boxes>
+</DATASECTION>
+</TRANSFER>

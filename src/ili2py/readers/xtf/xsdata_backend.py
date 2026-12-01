@@ -41,6 +41,7 @@ from ili2py.interfaces.interlis.interlis_23 import Ili23GeometryTags
 from ili2py.interfaces.interlis.interlis_24 import Ili24GeometryTags
 from ili2py.readers.xtf.backend import XtfBackend
 from ili2py.readers.xtf.converters import registered_converters
+from ili2py.readers.xtf.dataclass_access import AxesAccess
 from ili2py.readers.xtf.geometry import (
     Coord,
     CoordSpec,
@@ -48,6 +49,7 @@ from ili2py.readers.xtf.geometry import (
     MultiPolyline,
     MultiSurface,
     Polyline,
+    Ring,
     Surface,
 )
 from ili2py.readers.xtf.geometry_parser import (
@@ -115,8 +117,22 @@ class GeometryReader:
         Returns:
             The surface.
         """
-        # 2.3: BOUNDARY/POLYLINE, 2.4: exterior/polyline and interior/polyline
-        return Surface([self.polyline(boundary[0]) for boundary in element])
+        # 2.3: BOUNDARY/POLYLINE+, 2.4: exterior/polyline and interior/polyline
+        return Surface([self.ring(boundary) for boundary in element])
+
+    def ring(self, boundary: Any) -> Polyline | Ring:
+        """
+        The polyline of a boundary. INTERLIS 2.3 lets a boundary consist of several
+        polylines following each other along the ring, they are kept apart in a `Ring`.
+
+        Args:
+            boundary: The BOUNDARY, exterior or interior element.
+
+        Returns:
+            The polyline, a ring if there are several.
+        """
+        polylines = [self.polyline(polyline) for polyline in boundary]
+        return polylines[0] if len(polylines) == 1 else Ring(polylines)
 
     def polyline(self, element: Any) -> Polyline:
         """
@@ -297,9 +313,12 @@ class CompactGeometryBuilder(GeometryBuilder):
     @staticmethod
     def coord_type_tid(axes: type) -> str:
         """
-        The tid of the coord type, from the metadata of its class next to the coord dataclass
+        The tid of the coord type. The runtime axes carry it themselves (`AxesAccess`), the
+        rendered ones have it in the metadata of their class next to the coord dataclass
         (`<coord type>` beside `<coord type>Type`). Empty if not found.
         """
+        if issubclass(axes, AxesAccess):
+            return axes.coord_type
         coord_type: Any = getattr(
             sys.modules.get(axes.__module__), axes.__name__.removesuffix("Type"), None
         )
@@ -445,6 +464,11 @@ class GeometryWriter:
                 yield from self.coord(values, spec)
         yield XmlWriterEvent.END, tags.polyline
 
+    @staticmethod
+    def ring_parts(boundary: Polyline | Ring) -> list[Polyline]:
+        """The polylines of a boundary as they are written, a ring keeps its own."""
+        return boundary.parts if isinstance(boundary, Ring) else [boundary]
+
     def surface(self, surface: Surface, spec: CoordSpec | None) -> Iterator[tuple]:
         """
         Args:
@@ -459,7 +483,8 @@ class GeometryWriter:
         for index, boundary in enumerate(surface.boundaries):
             boundary_tag = tags.boundary(index)
             yield XmlWriterEvent.START, boundary_tag
-            yield from self.polyline(boundary, spec)
+            for polyline in self.ring_parts(boundary):
+                yield from self.polyline(polyline, spec)
             yield XmlWriterEvent.END, boundary_tag
         yield XmlWriterEvent.END, tags.surface
 
@@ -675,7 +700,8 @@ class GeometryText:
         for index, boundary in enumerate(surface.boundaries):
             boundary_name = self.name(tags.boundary(index))
             parts.append(f"{self.newline(depth + 1)}<{boundary_name}>")
-            self.polyline(parts, boundary, depth + 2, spec)
+            for polyline in GeometryWriter.ring_parts(boundary):
+                self.polyline(parts, polyline, depth + 2, spec)
             parts.append(f"{self.newline(depth + 1)}</{boundary_name}>")
         parts.append(f"{self.newline(depth)}</{name}>")
 

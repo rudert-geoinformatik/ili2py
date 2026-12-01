@@ -15,10 +15,14 @@ about BOUNDARY, POLYLINE and COORD elements, the tool only wants to know about a
 boundaries and their vertices.
 
 There is no MULTICOORD, the compact geometry does not know it either.
+
+The elements of a read transfer are found by their INTERLIS names (`TransferAccess`), the same
+for the runtime classes and the rendered ones. A tool asks for the INTERLIS class it knows from
+the model and does not need to know where the python class came from.
 """
 
 from collections.abc import Iterator, Sequence
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 
 @runtime_checkable
@@ -125,3 +129,108 @@ class MultiSurfaceAccess(Protocol):
     @property
     def surfaces(self) -> Sequence[SurfaceAccess]:
         """The surfaces, each one answers on its own as `SurfaceAccess`."""
+
+
+class TransferAccess:
+    """
+    The access to the elements of a read transfer by the INTERLIS names of their classes, the
+    same for the runtime classes and the rendered ones. Both carry the INTERLIS name in their
+    `metadata` and mirror EXTENDS in their python bases, so an element knows all the INTERLIS
+    classes it is one of.
+
+    Attributes:
+        transfer: The read transfer, of the runtime classes or of the rendered ones.
+    """
+
+    def __init__(self, transfer: Any):
+        """
+        Args:
+            transfer: The read transfer.
+        """
+        self.transfer = transfer
+        self._names: dict[type, tuple[str, ...]] = {}
+
+    @staticmethod
+    def name_of(klass: type) -> str | None:
+        """
+        The INTERLIS name of a class, its own and not the one of a base.
+
+        Args:
+            klass: The class.
+
+        Returns:
+            The INTERLIS name, None if the class has none (e.g. `ABC` or `object`).
+        """
+        metadata = klass.__dict__.get("metadata")
+        if not isinstance(metadata, property) or metadata.fget is None:
+            return None
+        # the property does not look at the instance, so the class answers without one
+        return metadata.fget(None).get("interlis", {}).get("oid")
+
+    def names_of(self, klass: type) -> tuple[str, ...]:
+        """
+        The INTERLIS names of a class and of all the classes it extends, its own first. Asked
+        once per class, the elements of a class share the answer.
+
+        Args:
+            klass: The class.
+
+        Returns:
+            The INTERLIS names along the python bases.
+        """
+        if klass not in self._names:
+            names = (self.name_of(base) for base in klass.__mro__)
+            self._names[klass] = tuple(name for name in names if name)
+        return self._names[klass]
+
+    def is_a(self, element: Any, name: str, exact: bool = False) -> bool:
+        """
+        Whether an element is of an INTERLIS class.
+
+        Args:
+            element: The element.
+            name: The INTERLIS name of the class, e.g.
+                'SZ_Waldreservate_V3.Fachdaten.Waldreservat'.
+            exact: Only the class itself counts, the classes extending it don't.
+
+        Returns:
+            True if the element is of the class.
+        """
+        names = self.names_of(type(element))
+        if exact:
+            return names[:1] == (name,)
+        return name in names
+
+    def baskets(self, topic: str) -> Iterator[Any]:
+        """
+        Walks the baskets of a topic, in the order of the transfer.
+
+        Args:
+            topic: The INTERLIS name of the topic, e.g. 'SZ_Waldreservate_V3.Fachdaten'.
+
+        Yields:
+            The baskets of the topic.
+        """
+        for basket in self.transfer.datasection.baskets:
+            if self.name_of(type(basket)) == topic:
+                yield basket
+
+    def elements(self, name: str, exact: bool = False) -> Iterator[Any]:
+        """
+        Walks the elements of an INTERLIS class through all baskets, in the order of the
+        transfer. As in INTERLIS an element of an extending class is one of the extended class
+        too.
+
+        Args:
+            name: The INTERLIS name of the class, e.g.
+                'SZ_Waldreservate_V3.Fachdaten.Waldreservat'.
+            exact: Only the elements of the class itself, not the ones of the classes
+                extending it.
+
+        Yields:
+            The elements of the class.
+        """
+        for basket in self.transfer.datasection.baskets:
+            for element in basket.elements:
+                if self.is_a(element, name, exact):
+                    yield element

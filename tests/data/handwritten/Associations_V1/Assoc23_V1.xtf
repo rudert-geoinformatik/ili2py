@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TRANSFER xmlns="http://www.interlis.ch/INTERLIS2.3">
+<HEADERSECTION SENDER="ili2py" VERSION="2.3"><MODELS><MODEL NAME="Assoc23_V1" VERSION="2025-01-01" URI="https://ili2py.test"/></MODELS></HEADERSECTION>
+<DATASECTION>
+<Assoc23_V1.Links BID="b1">
+<Assoc23_V1.Links.Building TID="g1"><Name>Town hall</Name></Assoc23_V1.Links.Building>
+<Assoc23_V1.Links.Address TID="a1"><Street>Main</Street><Building REF="g1"><Assoc23_V1.Links.BuildingAddress><Since>2001</Since><Kind>main</Kind></Assoc23_V1.Links.BuildingAddress></Building></Assoc23_V1.Links.Address>
+<Assoc23_V1.Links.Owner TID="o1"><Name>Town</Name></Assoc23_V1.Links.Owner>
+<Assoc23_V1.Links.Ownership TID="c8a1a9c2-3c7e-4b5f-9d6e-1f2a3b4c5d6e"><Owner REF="o1"></Owner><Building REF="g1"></Building><Share>50</Share></Assoc23_V1.Links.Ownership>
+</Assoc23_V1.Links>
+</DATASECTION>
+</TRANSFER>

@@ -19,6 +19,9 @@ from ili2py.readers.xtf.access import (
 
 from .helpers import generate_library, imported_library
 
+# generating the library of a model takes seconds, `make test` leaves these out
+pytestmark = pytest.mark.slow
+
 
 @pytest.fixture(scope="module")
 def oereb(resource_path_root, tmp_path_factory):
@@ -113,15 +116,20 @@ class TestRenderedSurfaceAccess:
         surface = lv95_23.Surface(
             surface=Boundary(
                 boundaries=[
+                    # a 2.3 boundary may consist of several polylines, here one each
                     Polyline(
-                        polyline=Polyline.Segment(
-                            vertices=[lv95_23.Coord2Type(c1=x, c2=y) for x, y in square]
-                        )
+                        parts=[
+                            Polyline.Segment(
+                                vertices=[lv95_23.Coord2Type(c1=x, c2=y) for x, y in square]
+                            )
+                        ]
                     ),
                     Polyline(
-                        polyline=Polyline.Segment(
-                            vertices=[lv95_23.Coord2Type(c1=x, c2=y) for x, y in hole]
-                        )
+                        parts=[
+                            Polyline.Segment(
+                                vertices=[lv95_23.Coord2Type(c1=x, c2=y) for x, y in hole]
+                            )
+                        ]
                     ),
                 ]
             )

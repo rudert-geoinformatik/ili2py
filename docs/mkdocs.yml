@@ -11,6 +11,7 @@ nav:
       - "Get started": user_guide/start.md
       - "Diagrams": user_guide/diagram.md
       - "Python Classes": user_guide/python_classes.md
+      - "Runtime Classes": user_guide/runtime_classes.md
       - "CLI Reference": user_guide/cli-reference.md
       - "CLI Binary usage": user_guide/cli-binary.md
   - "Feature Status":
@@ -24,6 +25,7 @@ nav:
       - "Overview": documents/overview.md
       - "Report (Nov '23)": documents/report/report.md
   - "DEV Guide":
+      - "Architecture": dev_guide/architecture.md
       - "Python Classes usage": dev_guide/python_classes.md
       - "Build executable": build_executable.md
 

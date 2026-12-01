@@ -53,6 +53,14 @@ Value lists are implemented as pure python enumerations and are therefore perfec
 
 ![](../assets/img/python_classes/3.enumerations.png)
 
+The value of a member is the value of the XTF, e.g. `red.dark` for the sub value `dark` of `red`. A member is a `str`
+as well, it compares equal to that text.
+
+- An extended value list (`EXTENDS`) holds the values of the list it extends, refined values replaced by their
+  refinement: `(red, green)` extended to `(red (dark, light))` gives `red.dark`, `red.light`, `green`.
+- A value list used with `ALL OF` gets a class of its own for the tree, every node is a value there (`red`, `red.dark`,
+  ...). The value list itself keeps its class with the leaves only.
+
 ### Types
 
 The whole library is typed. Types are self containing in the libraries network of linked dataclasses. However,
@@ -60,6 +68,14 @@ at the end of each tree path there is a native pythonic type. **No external type
 Besides the types itself the library also transparently transports the information about type restrictions and formats
 from the interlis model.
 Associations are typed as references to keep the tree clean and avoid circular dependencies.
+
+- An association transferred as own class holds its roles as references and its attributes after them, as ili2c
+  transfers them. If it defines an OID, its objects have a TID.
+- An association embedded in a class with attributes of its own is the type of the role: the reference (`ref`) and the
+  attributes in `attributes`. Without attributes the role is a plain reference.
+
+`BLACKBOX BINARY` is read as `bytes`, `BLACKBOX XML` keeps the XML as it is (xsdata `AnyElement` trees in `content`).
+An attribute named like a python keyword (e.g. `from`) gets an underscore (`from_`), its name in the XTF stays.
 
 ![](../assets/img/python_classes/4.types_restrictions.png)
 
@@ -71,6 +87,26 @@ attribute can provide detailed information about its kind of geometry. This is a
 subsequently will use **_ili2py_** later.
 
 ![](../assets/img/python_classes/5.geometries.png)
+
+The `geometric` part of the field metadata tells what an attribute holds of geometry:
+
+| Key            | Meaning                                                                                              |
+|----------------|------------------------------------------------------------------------------------------------------|
+| `is_geometric` | the attribute holds a geometry at all                                                                |
+| `multi`        | the geometry is a MULTI one (INTERLIS 2.4)                                                           |
+| `point_like`   | a coordinate                                                                                         |
+| `line_like`    | a polyline, directed or not                                                                          |
+| `polygon_like` | a surface or an area                                                                                 |
+| `arcs`         | the line form allows arcs (`WITH (STRAIGHTS, ARCS)`), also when it comes from a domain it extends    |
+
+```python
+from dataclasses import fields
+
+geometrie = next(field for field in fields(Linienelement) if field.name == "Geometrie")
+geometrie.metadata["geometric"]["arcs"]  # True, if the polyline may contain arcs
+```
+
+The runtime classes carry the same metadata (see [Runtime Classes](runtime_classes.md)).
 
 ### Constraints
 
@@ -153,7 +189,7 @@ own reader optimized for your own needs
 | `ili2py.readers.xtf.xsdata_backend`  | `XsdataBackend`, the backend based on [xsdata](https://xsdata.readthedocs.io) and lxml        |
 | `ili2py.readers.xtf.converters`      | `registered_converters`, registers the types of the library which xsdata does not know       |
 | `ili2py.readers.xtf.geometry`        | the compact geometry types, see [Compact geometry](#compact-geometry)                         |
-| `ili2py.readers.xtf.access`          | the access to the geometry, the same compact or not, see [Geometry access](#geometry-access)  |
+| `ili2py.readers.xtf.access`          | the access to the geometry, the same compact or not, see [Geometry access](#geometry-access), and to the elements by their INTERLIS names, see [Access by INTERLIS name](#access-by-interlis-name) |
 | `ili2py.readers.xtf.geometry_parser` | the second pass building the compact geometry                                                 |
 | `ili2py.readers.xtf.backend`         | `XtfBackend`, the interface of a backend                                                      |
 
@@ -171,15 +207,51 @@ with open("written.xtf", "w", encoding="UTF-8") as out:
 It takes the xsdata configuration (`parser_config` / `serializer_config`) as optional argument, `write` also the
 namespace prefixes (`ns_map`, key `None` is the default namespace).
 
+An XTF of the other INTERLIS version (e.g. 2.4 data read with the classes of a 2.3 model) is refused right away with a
+`ParserError` naming both root elements.
+
+!!! tip
+    The same classes can be built at runtime from the IMD, without generating a library first, see
+    [Runtime classes](runtime_classes.md).
+
+### Access by INTERLIS name
+
+A tool usually knows the INTERLIS names of the model, not the python classes. `TransferAccess`
+(`ili2py.readers.xtf.access`) finds the baskets and elements of a read transfer by these names. It works the same for
+the generated library and the [runtime classes](runtime_classes.md), both carry the INTERLIS name in their `metadata`:
+
+```python
+from ili2py.readers.xtf.access import TransferAccess
+
+access = TransferAccess(transfer)
+
+# the baskets of a topic, in the order of the transfer
+for basket in access.baskets("SZ_Waldreservate_V3.Stammdaten"):
+    print(basket.bid)
+
+# the elements of a class through all baskets
+for element in access.elements("SZ_Waldreservate_V3.Stammdaten.Katalogeintrag"):
+    print(element.tid)
+```
+
+As in INTERLIS, an element of an extending class is one of the extended class too. `Katalogeintrag` is abstract, asking
+for it gives the elements of the classes extending it (e.g. `Prioritaet`). With `exact=True` only the elements of the
+class itself count. `is_a(element, name)` asks the same for a single element.
+
 ### Registering the types of the library
 
-xsdata only binds its known types, dataclasses and enumerations. The genersted library dataclassses uses some own types on top:
+xsdata only binds its known types, dataclasses and enumerations. The dataclasses of the generated library use some own
+types on top:
 
 - the special str, int and float types of the domains (e.g. `INTERLIS.UUIDOID`, `INTERLIS.GregorianYear`), listed in
   `convertable_types.py`
 - `BLACKBOX BINARY`, it is base64 encoded in the XTF
+- the value lists, listed in `convertable_types.py` as well: xsdata would read them as plain text, registered a value
+  becomes the member
 
-Without registering them, reading fails, e.g. on a TID typed as `INTERLIS.UUIDOID`. `XsdataBackend` registers them for
+Without registering them, reading fails, e.g. on a TID typed as `INTERLIS.UUIDOID`. A value the value list does not
+know is reported as `ConverterWarning` and kept as text, with `ParserConfig(fail_on_converter_warnings=True)` reading
+fails. A library generated before the value lists were listed reads them as plain text. `XsdataBackend` registers them for
 the time of a call. Using xsdata directly, `registered_converters` registers them for the time of the `with` block, the
 argument is the name the library is imported with:
 
@@ -237,7 +309,8 @@ The geometry values are:
 |-----------------|------------------------------------------------------------------------------------------------------------------------------|
 | `Coord`         | `coordinates`, a tuple of the axes                                                                                           |
 | `Polyline`      | `coords`, the vertices flat (x1, y1, x2, y2, ...), `dimension`, `arcs` (key is the vertex ending an arc, value the arc point and the radius if given), `vertex(index)`, `arc(index)` |
-| `Surface`       | `boundaries`, a list of `Polyline`, the first one is the exterior                                                            |
+| `Surface`       | `boundaries`, a list of `Polyline` (or `Ring`), the first one is the exterior                                                |
+| `Ring`          | `parts`, the polylines of a boundary of INTERLIS 2.3 made of several POLYLINEs, it answers as one polyline                   |
 | `MultiPolyline` | `polylines`, a list of `Polyline`                                                                                            |
 | `MultiSurface`  | `surfaces`, a list of `Surface`                                                                                              |
 
@@ -263,7 +336,8 @@ for basket in transfer.datasection.baskets:
 ### Geometry access
 
 Read with or without `compact_geometry`, the same attribute holds two different things: the dataclasses of the library,
-which mirror the XML (`Surface.surface.boundaries[0].polyline.vertices[0].c1`), or the compact value
+which mirror the XML (`Surface.surface.boundaries[0].polyline.vertices[0].c1` in INTERLIS 2.4,
+`...boundaries[0].parts[0].vertices[0].c1` in 2.3, where a boundary may consist of several POLYLINEs), or the compact value
 (`Surface.boundaries[0].coords`). A tool should not have to care which one it gets. Both offer the same access, defined
 as protocols in `ili2py.readers.xtf.access`. They follow the geometry of INTERLIS, not the XML:
 

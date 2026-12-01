@@ -29,7 +29,7 @@ indexing.
 | ModelData.LocalType       | ASSOCIATION |      ❌       |       `0..1`<br/>(not relevant)       |
 | ModelData.AttrOrParamType | ASSOCIATION |      ✅       |        `1`<br/>(not relevant)         |
 | ModelData.ClassAttr       | ASSOCIATION |      ✅       | ✅<br/>`Index().class_class_attribute` |
-| ModelData.ClassParam      | ASSOCIATION |      ✅       | ✅<br/>`Index().class_class_parameter` |
+| ModelData.ClassParam      | ASSOCIATION |      ✅       | ✅<br/>`Index().class_class_attribute` (together with the attributes) |
 
 ## Types related to other types
 

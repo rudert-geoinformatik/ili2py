@@ -1,4 +1,4 @@
-MODEL_TARGETS=$(shell find ./models -type f -name "*.ili" | sed 's/.ili$$/.imd/')
+MODEL_TARGETS=$(shell find ./models ./handwritten -type f -name "*.ili" | sed 's/.ili$$/.imd/')
 ILI2C_EXECUTABLE ?= ili2c
 
 
