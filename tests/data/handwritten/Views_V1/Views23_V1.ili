@@ -3,7 +3,7 @@ INTERLIS 2.3;
 !! Views and their transfer (refman 2.3, 2.15, 3.2.4, 3.3.8). Only the views of a VIEW TOPIC
 !! which are not TRANSIENT are transferred. Pattern taken from the model DataTest1 of iox-ili
 !! (src/test/data/Xtf24Reader/dataSection/DataTest1.ili, MIT license).
-MODEL Views23 (de) AT "mailto:ili2py@localhost" VERSION "2026-11-30" =
+MODEL Views23_V1 (en) AT "https://ili2py.test" VERSION "2026-11-30" =
 
   TOPIC TopicA =
 
@@ -14,7 +14,7 @@ MODEL Views23 (de) AT "mailto:ili2py@localhost" VERSION "2026-11-30" =
 
     !! view in a normal topic, not transferred
     VIEW ViewInTopic
-      PROJECTION OF base ~ Views23.TopicA.ClassA;
+      PROJECTION OF base ~ Views23_V1.TopicA.ClassA;
       =
       ATTRIBUTE
         ALL OF base;
@@ -23,11 +23,11 @@ MODEL Views23 (de) AT "mailto:ili2py@localhost" VERSION "2026-11-30" =
   END TopicA;
 
   VIEW TOPIC TopicViewA =
-    DEPENDS ON Views23.TopicA;
+    DEPENDS ON Views23_V1.TopicA;
 
     !! all attributes of the base plus one of its own, transferred
     VIEW ViewAllOf
-      PROJECTION OF base ~ Views23.TopicA.ClassA;
+      PROJECTION OF base ~ Views23_V1.TopicA.ClassA;
       =
       ATTRIBUTE
         ALL OF base;
@@ -36,7 +36,7 @@ MODEL Views23 (de) AT "mailto:ili2py@localhost" VERSION "2026-11-30" =
 
     !! a selection of the attributes of the base, transferred
     VIEW ViewSelection
-      PROJECTION OF base ~ Views23.TopicA.ClassA;
+      PROJECTION OF base ~ Views23_V1.TopicA.ClassA;
       =
       ATTRIBUTE
         attr2 := base -> attr2;
@@ -44,7 +44,7 @@ MODEL Views23 (de) AT "mailto:ili2py@localhost" VERSION "2026-11-30" =
 
     !! not transferred
     VIEW ViewTransient (TRANSIENT)
-      PROJECTION OF base ~ Views23.TopicA.ClassA;
+      PROJECTION OF base ~ Views23_V1.TopicA.ClassA;
       =
       ATTRIBUTE
         ALL OF base;
@@ -52,4 +52,4 @@ MODEL Views23 (de) AT "mailto:ili2py@localhost" VERSION "2026-11-30" =
 
   END TopicViewA;
 
-END Views23.
+END Views23_V1.

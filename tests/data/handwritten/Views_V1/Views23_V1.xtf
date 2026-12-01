@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TRANSFER xmlns="http://www.interlis.ch/INTERLIS2.3">
+	<HEADERSECTION SENDER="ili2py" VERSION="2.3">
+		<MODELS>
+			<MODEL NAME="Views23_V1" VERSION="2026-11-30" URI="https://ili2py.test"></MODEL>
+		</MODELS>
+	</HEADERSECTION>
+	<DATASECTION>
+		<Views23_V1.TopicA BID="bid1">
+			<Views23_V1.TopicA.ClassA TID="oid1">
+				<attr1>text1</attr1>
+				<attr2>10</attr2>
+			</Views23_V1.TopicA.ClassA>
+			<Views23_V1.TopicA.ClassA TID="oid2">
+				<attr1>text2</attr1>
+				<attr2>20</attr2>
+			</Views23_V1.TopicA.ClassA>
+		</Views23_V1.TopicA>
+		<Views23_V1.TopicViewA BID="bid2">
+			<Views23_V1.TopicViewA.ViewAllOf TID="oid3">
+				<attr1>text1</attr1>
+				<attr2>10</attr2>
+				<attr3>te</attr3>
+			</Views23_V1.TopicViewA.ViewAllOf>
+			<Views23_V1.TopicViewA.ViewAllOf TID="oid4">
+				<attr1>text2</attr1>
+				<attr2>20</attr2>
+				<attr3>te</attr3>
+			</Views23_V1.TopicViewA.ViewAllOf>
+			<Views23_V1.TopicViewA.ViewSelection TID="oid5">
+				<attr2>10</attr2>
+			</Views23_V1.TopicViewA.ViewSelection>
+			<Views23_V1.TopicViewA.ViewSelection TID="oid6">
+				<attr2>20</attr2>
+			</Views23_V1.TopicViewA.ViewSelection>
+		</Views23_V1.TopicViewA>
+	</DATASECTION>
+</TRANSFER>
