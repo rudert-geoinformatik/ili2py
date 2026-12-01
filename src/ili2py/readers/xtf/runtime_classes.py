@@ -22,6 +22,7 @@ from ili2py.readers.xtf.dataclass_access import (
     MultiPolylineDataclassAccess,
     MultiSurfaceDataclassAccess,
     PolylineDataclassAccess,
+    RingDataclassAccess,
     SegmentAccess,
     SurfaceDataclassAccess,
 )
@@ -44,6 +45,7 @@ class RuntimeClassFactory:
         "coord": CoordDataclassAccess,
         "segment": SegmentAccess,
         "polyline": PolylineDataclassAccess,
+        "ring": RingDataclassAccess,
         "surface": SurfaceDataclassAccess,
         "multi_polyline": MultiPolylineDataclassAccess,
         "multi_surface": MultiSurfaceDataclassAccess,

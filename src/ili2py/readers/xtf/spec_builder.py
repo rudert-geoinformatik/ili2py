@@ -88,7 +88,7 @@ class SpecBuilder(DefinitionSpecBuilder):
 
     @abstractmethod
     def reference_classes(self, place: Place) -> None:
-        """The classes of `references` holding references, OIDs and BLACKBOX BINARY."""
+        """The classes of `references` holding references, OIDs and the BLACKBOX types."""
 
     @abstractmethod
     def model_fields(self) -> list[FieldSpec]:
@@ -119,7 +119,6 @@ class SpecBuilder(DefinitionSpecBuilder):
         scope = Scope()
         place = Place.module_level(self.declare_module(f"{self.name}.references").key, scope)
         self.reference_classes(place)
-        self.declare("XmlBlBoxType", place, kind="class", bases=["str"])
 
     # the module xtf_opening
 

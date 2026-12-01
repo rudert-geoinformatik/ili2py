@@ -225,15 +225,68 @@ class Polyline(Geometry, PolylineAccess):
         return index % count
 
 
+class Ring(Geometry, PolylineAccess):
+    """
+    A boundary of INTERLIS 2.3 made of several polylines, they follow each other along the
+    ring (refman 2.3, 3.3.11.13). The polylines are kept as they were read, so the ring is
+    written the same way again. Asked as a polyline, it answers for the whole ring, a vertex
+    where two polylines meet counts once.
+
+    Attributes:
+        parts: The polylines in the order of the XTF. Not `polylines`, a ring is no multi
+            polyline (`MultiPolylineAccess`).
+    """
+
+    __slots__ = ("parts",)
+
+    parts: list[Polyline]
+
+    def joined(self) -> Polyline:
+        """
+        The polylines as one, the type of the first one keeps the spec of the axes.
+
+        Returns:
+            The polyline of the whole ring.
+        """
+        coords: array = array("d")
+        arcs: dict[int, tuple[float, ...]] = {}
+        dimension = next((part.dimension for part in self.parts if part.dimension), 0)
+        for part in self.parts:
+            joint = (
+                1
+                if dimension and len(coords) and coords[-dimension:] == part.coords[:dimension]
+                else 0
+            )
+            offset = len(coords) // dimension - joint if dimension else 0
+            arcs |= {offset + index: arc for index, arc in part.arcs.items() if index >= joint}
+            coords.extend(part.coords[joint * dimension :])
+        return type(self.parts[0])(coords, dimension, arcs)
+
+    def __len__(self) -> int:
+        return len(self.joined())
+
+    def __iter__(self) -> Iterator[tuple[float, ...]]:
+        return iter(self.joined())
+
+    def vertex(self, index: int) -> tuple[float, ...]:
+        """The values of the axes of a vertex of the ring, see `Polyline.vertex`."""
+        return self.joined().vertex(index)
+
+    def arc(self, index: int) -> tuple[float, ...] | None:
+        """The arc ending at a vertex of the ring, see `Polyline.arc`."""
+        return self.joined().arc(index)
+
+
 class Surface(Geometry, SurfaceAccess):
     """
     Attributes:
-        boundaries: The boundaries, the first one is the exterior.
+        boundaries: The boundaries, the first one is the exterior. A boundary of several
+            polylines (INTERLIS 2.3) is a `Ring`.
     """
 
     __slots__ = ("boundaries",)
 
-    boundaries: list[Polyline]
+    boundaries: list[Polyline | Ring]
 
 
 class MultiPolyline(Geometry, MultiPolylineAccess):

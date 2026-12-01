@@ -1,4 +1,5 @@
-{#- the domain types needing a converter, xsdata reads and writes them as their python type -#}
+{#- the domain types and enumerations needing a converter, xsdata reads and writes them as
+    their python type -#}
 {%- macro special_types(names) -%}
 [
     {%- for name in names %}
@@ -22,6 +23,10 @@ def get_special_str_types() -> list:
 
 def get_special_float_types() -> list:
     return {{ special_types(special_types_of["float"]) | indent(4) }}
+
+
+def get_enumeration_types() -> list:
+    return {{ special_types(special_types_of["enum"]) | indent(4) }}
 
 
 def get_contained_model_names() -> list:

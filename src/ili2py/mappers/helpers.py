@@ -795,6 +795,35 @@ class Index:
             class_object = self.index[super_class_tid]
         return super_classes
 
+    def inherits_oid(self, class_tid: str) -> bool:
+        """
+        If a class extends one with an OID definition. The IMD writes the OID only at the
+        class defining it, the extending ones inherit it.
+
+        Args:
+            class_tid: The tid of the class or association.
+
+        Returns:
+            True if a super class defines an OID.
+        """
+        return any(self.index[super_tid].oid for super_tid in self._super_classes(class_tid))
+
+    def transfer_order(self, class_tid: str) -> dict[str, int]:
+        """
+        The position of the attributes and roles of a class in the transfer, as ili2c writes
+        it into the IMD (TransferElement).
+
+        Args:
+            class_tid: The tid of the class or association.
+
+        Returns:
+            The position, key is the tid of the attribute or role.
+        """
+        return {
+            element_tid: position or 0
+            for position, element_tid in self.transfer_class.get(class_tid, [])
+        }
+
     def handle_attr_or_param(self, element: AttrOrParam):
         if element.attr_parent:
             referenced_class = self.index[element.attr_parent.ref]
@@ -949,6 +978,60 @@ class Index:
 
     def handle_multivalue_type(self, element: AttrOrParam):
         pass
+
+    def enum_node_paths(self, enum_type_tid: str) -> list[tuple[str, ...]]:
+        """
+        The values of an enumeration as paths of the tids of their EnumNodes, depth first,
+        every node of the tree included (a leaf is a path no other one continues).
+
+        An extended enumeration (`Super`) keeps the values of its base, the IMD lists only
+        the nodes the extension refines or adds: `red` of the base refined to `red (dark,
+        light)` gives `red`, `red.dark`, `red.light` in the place of `red`, the other values
+        of the base stay where they are (refman 2.3, 2.8.2).
+
+        Args:
+            enum_type_tid: The tid of the EnumType.
+
+        Returns:
+            The paths in the order of the enumeration.
+        """
+        own = self._enum_child_paths(f"{enum_type_tid}.TOP", ())
+        enum_type = self.index[enum_type_tid]
+        if enum_type.super is None:
+            return own
+        own_by_value = {self.enum_value_of(path): path for path in own}
+        merged: dict[str, tuple[str, ...]] = {}
+        for base_path in self.enum_node_paths(mandatory_ref(enum_type.super)):
+            base_value = self.enum_value_of(base_path)
+            if base_value in merged:
+                # its refinement came with the node above already
+                continue
+            refined = {
+                value: path
+                for value, path in own_by_value.items()
+                if (value == base_value or value.startswith(f"{base_value}."))
+                and value not in merged
+            }
+            merged |= refined or {base_value: base_path}
+        merged |= {value: path for value, path in own_by_value.items() if value not in merged}
+        return list(merged.values())
+
+    def enum_value_of(self, path: tuple[str, ...]) -> str:
+        """The value of a path of EnumNodes as the XTF writes it, the names joined by dots."""
+        return ".".join(mandatory(self.index[node_tid].name) for node_tid in path)
+
+    def _enum_child_paths(self, node_tid: str, path: tuple[str, ...]) -> list[tuple[str, ...]]:
+        if not hasattr(self, "_enum_children"):
+            self._enum_children: dict[str, list[str]] = {}
+            for node in self.types_bucket.get("EnumNode", []):
+                if node.parent_node is not None:
+                    self._enum_children.setdefault(node.parent_node.ref, []).append(node.tid)
+        paths: list[tuple[str, ...]] = []
+        for child_tid in self._enum_children.get(node_tid, []):
+            child_path = (*path, child_tid)
+            paths.append(child_path)
+            paths += self._enum_child_paths(child_tid, child_path)
+        return paths
 
     def is_association_class(self, association_tid: str) -> bool:
         """

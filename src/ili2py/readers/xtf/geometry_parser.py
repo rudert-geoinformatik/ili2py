@@ -16,11 +16,12 @@ The geometric fields are known from the classes: `metadata["geometric"]["is_geom
 the field, as rendered for every attribute.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, fields
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from lxml import etree  # type: ignore[import-untyped]
+from xsdata.exceptions import ParserError
 from xsdata.formats.dataclass.models.elements import XmlMeta
 from xsdata.formats.dataclass.parsers import XmlParser
 from xsdata.formats.dataclass.parsers.config import ParserConfig
@@ -104,6 +105,49 @@ class XtfLxmlEventHandler(LxmlEventHandler):
             return super().parse(source, ns_map)
         context = etree.iterparse(source, EVENTS, **self.parser_options(config))
         return self.process_context(context, ns_map)
+
+    def process_context(self, context: Iterable, ns_map: dict[str | None, str]) -> Any:
+        """
+        Binds the events as `LxmlEventHandler`, after the root element is checked.
+
+        Args:
+            context: The lxml events.
+            ns_map: A namespace prefix-URI recorder map.
+
+        Returns:
+            An instance of the class type representing the parsed content.
+        """
+        return super().process_context(self.checked_root(context), ns_map)
+
+    def checked_root(self, context: Iterable) -> Iterator:
+        """
+        Hands the events on, the first element has to be the root element of the transfer
+        class. An XTF of the other INTERLIS version would otherwise fail somewhere inside with
+        an unknown property, which tells nothing about the reason.
+
+        Args:
+            context: The lxml events.
+
+        Yields:
+            The events.
+
+        Raises:
+            ParserError: If the root element is not the one of the transfer class.
+        """
+        events = iter(context)
+        for event, item in events:
+            if event == EventType.START:
+                parser = cast(XmlParser, self.parser)
+                expected = self.clazz and parser.context.build(self.clazz).qname
+                if expected is not None and item.tag != expected:
+                    raise ParserError(
+                        f"the root element {item.tag} is not {expected} of the classes, the "
+                        "XTF is of another INTERLIS version or model than the classes"
+                    )
+                yield event, item
+                break
+            yield event, item
+        yield from events
 
 
 class GeometryLxmlEventHandler(XtfLxmlEventHandler):

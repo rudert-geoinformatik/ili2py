@@ -2,7 +2,6 @@
 The class specs of INTERLIS 2.4, see `readers.xtf.spec_builder`.
 """
 
-import keyword
 from typing import Any
 
 from ili2py.interfaces.interlis import interlis_24
@@ -54,6 +53,9 @@ class Ili24SpecBuilder(SpecBuilder):
         ref.fields = [FieldSpec.attribute("ref", None, namespace)]
         # the bytes are the value of the element itself
         self.declare("BinBlBoxType", place, kind="class", bases=["bytes"])
+        # the XML is the content of the element itself
+        xml_box, _ = self.declare("XmlBlBoxType", place)
+        xml_box.fields = [FieldSpec.wildcard("content")]
 
     def model_fields(self) -> list[FieldSpec]:
         return [FieldSpec("name", "str | None", "Text")]
@@ -217,12 +219,6 @@ class Ili24SpecBuilder(SpecBuilder):
         return FieldSpec.attribute(
             name or "tid", "tid", self.ili_namespace, annotation, interlis=interlis
         )
-
-    def field_name(self, attribute: Attribute) -> str:
-        # python keywords get an underscore, the XML name stays the attribute name
-        if keyword.iskeyword(attribute.name):
-            return f"{attribute.name}_"
-        return attribute.name
 
     def attribute_xml(self, attribute: Attribute) -> tuple[str, str, str | None]:
         # BAG/LIST OF of plain values holds them as text of the HOP element

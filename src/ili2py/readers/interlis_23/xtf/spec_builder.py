@@ -55,6 +55,13 @@ class Ili23SpecBuilder(SpecBuilder):
         box.fields = [
             FieldSpec.element("BINBLBOX", None, "BinBlBox", namespace, required=True)
         ]
+        # the XML is wrapped in an element of its own as well
+        xml_content, _ = self.declare("XmlBlBox", place, meta={"namespace": namespace})
+        xml_content.fields = [FieldSpec.wildcard("content")]
+        xml_box, _ = self.declare("XmlBlBoxType", place, meta={"namespace": namespace})
+        xml_box.fields = [
+            FieldSpec.element("XMLBLBOX", None, "XmlBlBox", namespace, required=True)
+        ]
 
     def model_fields(self) -> list[FieldSpec]:
         return [FieldSpec.attribute(name, name.upper()) for name in ["name", "version", "uri"]]
@@ -144,8 +151,8 @@ class Ili23SpecBuilder(SpecBuilder):
         self, class_name: str, coord_type_name: str, meta_attributes: dict, place: Place
     ) -> str:
         """
-        One class for all boundaries, named SURFACE in the XTF, each BOUNDARY holds a
-        polyline.
+        One class for all boundaries, named SURFACE in the XTF, each BOUNDARY holds one or
+        more polylines which follow each other along the ring (refman 2.3, 3.3.11.13).
         """
         namespace = self.geometry_namespace
         boundary_class_name = f"{class_name}BOUNDARY"
@@ -153,7 +160,21 @@ class Ili23SpecBuilder(SpecBuilder):
         boundary, body = self.declare(
             boundary_class_name, place, meta={"namespace": namespace, "name": "SURFACE"}
         )
-        self.polyline(polyline_class_name, coord_type_name, {}, body)
+        ring, ring_body = self.declare(
+            polyline_class_name, body, meta={"namespace": namespace}, access="ring"
+        )
+        self.segment(coord_type_name, ring_body)
+        ring.fields = [
+            # not `polylines`, a ring is no multi polyline (`MultiPolylineAccess`)
+            FieldSpec.element(
+                "parts",
+                self.element_tag("polyline"),
+                "list[Segment]",
+                namespace,
+                multiple=True,
+                interlis={"meta_attributes": {}, "translations": {}},
+            )
+        ]
         boundary.fields = [
             FieldSpec.elements(
                 "boundaries",
@@ -196,5 +217,6 @@ class Ili23SpecBuilder(SpecBuilder):
         return ["Oid"] if attribute.is_oid_type else attribute.types
 
     def attribute_xml(self, attribute: Attribute) -> tuple[str, str, str | None]:
-        tag = attribute.tag if attribute.tag != attribute.name else None
+        # the tag is written when the python name differs, a keyword or a translated model
+        tag = attribute.tag if attribute.tag != self.field_name(attribute) else None
         return "Element", self.ili_namespace, tag

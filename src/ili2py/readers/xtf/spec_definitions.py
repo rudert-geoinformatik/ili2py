@@ -4,6 +4,7 @@ classes, structures and associations with their attributes. See `spec_base` for 
 builders stack.
 """
 
+import keyword
 from abc import abstractmethod
 from typing import Any
 
@@ -81,8 +82,14 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
         """The types of the values of an attribute as the rendered code names them."""
         return attribute.types
 
-    def field_name(self, attribute: Attribute) -> str:
-        """The python name of the field of an attribute."""
+    @staticmethod
+    def field_name(attribute: Attribute) -> str:
+        """
+        The python name of the field of an attribute. A python keyword gets an underscore,
+        the XML name stays the attribute name (both transfer versions).
+        """
+        if keyword.iskeyword(attribute.name):
+            return f"{attribute.name}_"
         return attribute.name
 
     # docs and properties
@@ -292,6 +299,8 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
         Returns:
             The spec of the class.
         """
+        if definition.embedded:
+            return self.embedded_association_spec(definition, place, package_name)
         if definition.super_class:
             bases = [definition.super_class]
         elif definition.abstract:
@@ -333,6 +342,70 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
         ]
         return spec
 
+    def embedded_association_spec(
+        self, definition: Class, place: Place, package_name: str
+    ) -> ClassSpec:
+        """
+        An association embedded in the classes it links, with attributes. The class stands
+        for the element of the role: the reference and, in an element named by the
+        association, its attributes (refman 2.3, 3.3.9; ili2c XSD generators). Those are
+        nested in the class body as `Attributes`.
+
+        Args:
+            definition: The association.
+            place: Where the class is defined.
+            package_name: The name of the package (model) it belongs to.
+
+        Returns:
+            The spec of the class.
+        """
+        meta = self.class_meta(definition, package_name)
+        spec, body = self.declare(
+            definition.name,
+            place,
+            oid=definition.identifier,
+            bases=["Ref"],
+            meta={"namespace": self.ili_namespace},
+            doc=self.docstring(definition.doc),
+        )
+        attributes, attributes_body = self.declare(
+            "Attributes", body, meta={"namespace": meta["namespace"]}
+        )
+        for attribute in definition.attributes:
+            if attribute.enumeration:
+                self.enumerations([attribute.enumeration], attributes_body)
+            if attribute.line_type:
+                self.line_types([attribute.line_type], attributes_body)
+            if attribute.type_related_type_class:
+                self.classes(
+                    [attribute.type_related_type_class], attributes_body, package_name
+                )
+        attributes.fields = [
+            self.attribute_field(attribute) for attribute in definition.attributes
+        ]
+        spec.fields = [
+            FieldSpec.element(
+                "attributes",
+                # 2.4 names the element by the association, 2.3 by its qualified name
+                meta.get("name", definition.name),
+                "Attributes | None",
+                meta["namespace"],
+                interlis={
+                    "oid": definition.identifier,
+                    "translations": definition.translations,
+                },
+            )
+        ]
+        spec.properties = [
+            self.metadata_property(
+                oid=definition.identifier,
+                kind=str(definition.kind),
+                meta_attributes=self.meta_attributes(definition.meta_attributes),
+                translations=definition.translations,
+            )
+        ]
+        return spec
+
     def object_fields(self, definition: Class) -> list[FieldSpec]:
         """The TID and the further XML attributes of the objects of a class."""
         fields = []
@@ -348,7 +421,8 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
                     },
                 )
             )
-        elif definition.kind == "Class":
+        elif definition.kind == "Class" and not definition.inherits_oid:
+            # an extending class keeps the TID field of the class defining the OID
             fields.append(
                 self.tid_field(
                     None,

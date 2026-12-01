@@ -113,6 +113,43 @@ class PolylineDataclassAccess(PolylineAccess):
         return self.polyline.arc(index)
 
 
+class RingDataclassAccess(PolylineAccess):
+    """
+    A BOUNDARY of INTERLIS 2.3, the polylines in its field `parts` follow each other
+    along the ring. It answers as one polyline, a vertex where two polylines meet counts once.
+    """
+
+    parts: list
+
+    @property
+    def ring_vertices(self) -> list:
+        """The vertices of all polylines, the joints once."""
+        if len(self.parts) == 1:
+            # the usual boundary, its vertices as they are, nothing to join on every call
+            return self.parts[0].vertices
+        vertices: list = []
+        for polyline in self.parts:
+            part = polyline.vertices
+            if vertices and part and vertices[-1].coordinates == part[0].coordinates:
+                part = part[1:]
+            vertices.extend(part)
+        return vertices
+
+    def __len__(self) -> int:
+        return len(self.ring_vertices)
+
+    def __iter__(self) -> Iterator[tuple]:
+        return (vertex.coordinates for vertex in self.ring_vertices)
+
+    def vertex(self, index: int) -> tuple:
+        """The values of the axes of a vertex, see PolylineAccess of ili2py."""
+        return self.ring_vertices[index].coordinates
+
+    def arc(self, index: int) -> tuple | None:
+        """The intermediate point and the radius if the vertex ends an arc, None otherwise."""
+        return self.ring_vertices[index].arc_point
+
+
 class SurfaceDataclassAccess(SurfaceAccess):
     """A SURFACE or AREA attribute, it holds the boundaries in its field `surface`."""
 

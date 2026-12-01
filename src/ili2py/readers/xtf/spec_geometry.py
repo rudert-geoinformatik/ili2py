@@ -17,8 +17,8 @@ class GeometrySpecBuilder(BaseSpecBuilder):
     between the transfer versions, so the versions tell them (`surface_boundary`).
     """
 
-    # the remark of the arc classes, written after their `Meta` (04b bug 14)
-    ARC_REMARK = "This is an intermediate class which simplifies parsing of XTF later."
+    # the docstring of the arc classes
+    ARC_DOC = "This is an intermediate class which simplifies parsing of XTF later."
 
     @abstractmethod
     def surface_boundary(
@@ -79,7 +79,7 @@ class GeometrySpecBuilder(BaseSpecBuilder):
                 place,
                 oid=coord_type.identifier,
                 meta={"namespace": namespace},
-                remark="\n".join(coord_type.doc) or None,
+                doc=self.docstring(coord_type.doc),
                 access="coord",
             )
             coord.fields = [
@@ -105,7 +105,7 @@ class GeometrySpecBuilder(BaseSpecBuilder):
                 place,
                 bases=[f"{name}Type"],
                 meta={"namespace": namespace},
-                remark=self.ARC_REMARK,
+                doc=self.ARC_DOC,
                 access="arc",
             )
             arc_type.fields = [
@@ -119,7 +119,7 @@ class GeometrySpecBuilder(BaseSpecBuilder):
                 for arc_point in ["a1", "a2", "r"]
             ]
             arc, _ = self.declare(
-                f"{name}ARC", place, meta={"namespace": namespace}, remark=self.ARC_REMARK
+                f"{name}ARC", place, meta={"namespace": namespace}, doc=self.ARC_DOC
             )
             arc.fields = [
                 FieldSpec.element(
@@ -147,7 +147,7 @@ class GeometrySpecBuilder(BaseSpecBuilder):
             if spec is None:
                 continue
             spec.oid = line_type.identifier
-            spec.remark = "\n".join(line_type.doc) or None
+            spec.doc = self.docstring(line_type.doc)
             spec.properties.append(
                 self.metadata_property(
                     oid=line_type.identifier,

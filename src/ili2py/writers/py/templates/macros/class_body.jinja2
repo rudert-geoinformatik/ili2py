@@ -22,14 +22,6 @@ class {{ spec.name }}{% if bases %}({{ bases | join(", ") }}){% endif %}:
 {%- endif %}
 {%- endmacro %}
 
-{#- a text after Meta, so it is no docstring (04b bug 14) -#}
-{%- macro remark(spec) -%}
-{%- if spec.remark %}
-
-    {{ ("\n" ~ spec.remark ~ "\n") | docstring | indent(4) }}
-{%- endif %}
-{%- endmacro %}
-
 {#- the nested classes, rendered already -#}
 {%- macro children(sources) -%}
 {%- for child in sources %}

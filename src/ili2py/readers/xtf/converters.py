@@ -7,8 +7,10 @@ import importlib
 from base64 import b64decode, b64encode
 from collections.abc import Iterator
 from contextlib import contextmanager
+from enum import Enum
 from typing import Any
 
+from xsdata.exceptions import ConverterError
 from xsdata.formats.converter import Converter, converter
 
 
@@ -55,11 +57,43 @@ class BinBlBoxConverter(TypeConverter):
         return b64encode(value).decode() if value is not None else None
 
 
+class EnumerationConverter(TypeConverter):
+    """
+    Converts the enumerations of a library. They are `(str, Enum)`, so xsdata would take its
+    converter of `str` and hand out the plain text, a value of no member included. Here the
+    text becomes the member, a value the enumeration does not know is reported by xsdata as
+    converter warning (an error with `fail_on_converter_warnings`).
+    """
+
+    def deserialize(self, value: Any, **kwargs: Any) -> Any:
+        """
+        The member of the value of the XTF.
+
+        Raises:
+            ConverterError: If the enumeration has no member of the value.
+        """
+        if value is None:
+            return None
+        try:
+            return self.data_type(value)
+        except ValueError as error:
+            raise ConverterError(
+                f"`{value}` is no value of {self.data_type.__name__}"
+            ) from error
+
+    def serialize(self, value: Any, **kwargs: Any) -> str | None:  # type: ignore[override]
+        """The value of the member as the XTF writes it."""
+        if value is None:
+            return None
+        return value.value if isinstance(value, Enum) else str(value)
+
+
 @contextmanager
 def registered_types(
     bin_bl_box: type,
     special_types: list[type],
     converters: dict[type, Converter] | None = None,
+    enumerations: list[type] | None = None,
 ) -> Iterator[None]:
     """
     Registers the special types as xsdata converters and unregisters them on exit. xsdata
@@ -75,10 +109,13 @@ def registered_types(
         bin_bl_box: The bytes type of BLACKBOX BINARY.
         special_types: The str, int and float types of the domains.
         converters: Further converters, key is the type.
+        enumerations: The enumerations, their values become members.
     """
     converters = {bin_bl_box: BinBlBoxConverter(bin_bl_box)} | (converters or {})
     for special_type in special_types:
         converters[special_type] = SpecialTypeConverter(special_type)
+    for enumeration in enumerations or []:
+        converters.setdefault(enumeration, EnumerationConverter(enumeration))
     converters = {
         data_type: type_converter
         for data_type, type_converter in converters.items()
@@ -123,5 +160,7 @@ def registered_converters(
         + convertable_types.get_special_int_types()
         + convertable_types.get_special_float_types()
     )
-    with registered_types(bin_bl_box, special_types, converters):
+    # libraries rendered before the enumerations were listed read them as plain text
+    enumerations: list[type] = getattr(convertable_types, "get_enumeration_types", list)()
+    with registered_types(bin_bl_box, special_types, converters, enumerations):
         yield

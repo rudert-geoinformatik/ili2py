@@ -65,6 +65,36 @@ def arc(self, index: int) -> "tuple | None":
     return self.polyline.arc(index)
 {%- endmacro %}
 
+{%- macro ring_access() -%}
+@property
+def ring_vertices(self) -> list:
+    """The vertices of all polylines, the joints once."""
+    if len(self.parts) == 1:
+        # the usual boundary, its vertices as they are, nothing to join on every call
+        return self.parts[0].vertices
+    vertices: list = []
+    for polyline in self.parts:
+        part = polyline.vertices
+        if vertices and part and vertices[-1].coordinates == part[0].coordinates:
+            part = part[1:]
+        vertices.extend(part)
+    return vertices
+
+def __len__(self) -> int:
+    return len(self.ring_vertices)
+
+def __iter__(self) -> Iterator[tuple]:
+    return (vertex.coordinates for vertex in self.ring_vertices)
+
+def vertex(self, index: int) -> tuple:
+    """The values of the axes of a vertex, see PolylineAccess of ili2py."""
+    return self.ring_vertices[index].coordinates
+
+def arc(self, index: int) -> "tuple | None":
+    """The intermediate point and the radius if the vertex ends an arc, None otherwise."""
+    return self.ring_vertices[index].arc_point
+{%- endmacro %}
+
 {%- macro surface_access() -%}
 @property
 def boundaries(self) -> list:
@@ -93,6 +123,7 @@ def surfaces(self) -> list:
 {%- elif spec.access == "coord" -%}{{ coord_access() }}
 {%- elif spec.access == "segment" -%}{{ segment_access() }}
 {%- elif spec.access == "polyline" -%}{{ polyline_access() }}
+{%- elif spec.access == "ring" -%}{{ ring_access() }}
 {%- elif spec.access == "surface" -%}{{ surface_access() }}
 {%- elif spec.access == "multi_polyline" -%}{{ multi_polyline_access() }}
 {%- elif spec.access == "multi_surface" -%}{{ multi_surface_access() }}

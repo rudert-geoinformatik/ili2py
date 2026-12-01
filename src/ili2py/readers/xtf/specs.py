@@ -75,7 +75,8 @@ class FieldSpec:
     Attributes:
         name: The python name of the field.
         annotation: The python type of the field, classes are referenced by key.
-        xml_type: The xsdata type of the field (Attribute, Element, Elements, Text).
+        xml_type: The xsdata type of the field (Attribute, Element, Elements, Text,
+            Wildcard).
         tag: The XML name, None if xsdata derives it from the field name.
         namespace: The XML namespace, None if xsdata derives it from the class.
         multiple: If the field holds a list of values, its default is an empty list.
@@ -141,6 +142,11 @@ class FieldSpec:
         return cls(
             name, annotation, "Elements", multiple=True, choices=choices, interlis=interlis
         )
+
+    @classmethod
+    def wildcard(cls, name: str) -> "FieldSpec":
+        """Any XML elements of any namespace, kept as xsdata `AnyElement` trees."""
+        return cls(name, "list[object]", "Wildcard", namespace="##any", multiple=True)
 
     def metadata(self, evaluate: Callable[[str], Any]) -> dict[str, Any]:
         """
@@ -248,8 +254,6 @@ class ClassSpec:
         bases: The base classes, keys in braces or builtin names.
         meta: The attributes of the `Meta` class, None if the class has none.
         doc: The docstring, None if the class has none.
-        remark: A text the rendered code writes after `Meta`, so it is no docstring (the
-            documentation of coord and line types, 04b bug 14).
         fields: The fields of a dataclass.
         members: The members of an enumeration.
         properties: The read only properties.
@@ -267,7 +271,6 @@ class ClassSpec:
     bases: list[str] = field(default_factory=list)
     meta: dict[str, str] | None = None
     doc: str | None = None
-    remark: str | None = None
     fields: list[FieldSpec] = field(default_factory=list)
     members: list[MemberSpec] = field(default_factory=list)
     properties: list[PropertySpec] = field(default_factory=list)

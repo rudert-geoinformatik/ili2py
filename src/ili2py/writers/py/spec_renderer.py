@@ -237,23 +237,23 @@ class SpecRenderer:
 
     def render_convertable_types(self) -> str:
         """
-        The module listing the domain types which need a converter, and the models. A reader
-        of the library registers the converters from it, so xsdata reads a domain type as
-        its python type.
+        The module listing the domain types and the enumerations which need a converter, and
+        the models. A reader of the library registers the converters from it, so xsdata reads
+        a domain type as its python type and a value of an enumeration as its member.
 
         Returns:
             The source.
         """
-        imports: list[str] = []
-        names_of: dict[str, list[str]] = {}
-        for kind, keys in self.special_types.items():
-            names_of[kind] = []
-            for key in keys:
-                module_key = self.layout.module_of(key)
-                spec = self.layout.specs[key]
-                alias = f"{module_key.rsplit('.', 1)[1]}_{spec.name}"
-                imports.append(f"from {module_key} import {spec.name} as {alias}")
-                names_of[kind].append(alias)
+        names = self.layout.names_in(f"{self.library_name}.convertable_types")
+        names_of = {
+            kind: [names.name_of(key, None) for key in keys]
+            for kind, keys in self.special_types.items()
+        }
+        names_of["enum"] = [
+            names.name_of(key, None)
+            for key, spec in self.layout.specs.items()
+            if spec.kind == "enum"
+        ]
         model_names = [
             module_key.rsplit(".", 1)[1]
             for module_key, module in self.layout.modules.items()
@@ -262,7 +262,7 @@ class SpecRenderer:
             and module_key != f"{self.library_name}.INTERLIS"
         ]
         return self.environment.get_template("convertable_types.jinja2").render(
-            imports=imports, special_types_of=names_of, model_names=model_names
+            imports=names.import_lines(), special_types_of=names_of, model_names=model_names
         )
 
     @classmethod
@@ -305,7 +305,6 @@ class SpecRenderer:
         empty = not (
             spec.doc
             or spec.meta is not None
-            or spec.remark
             or children
             or spec.members
             or fields

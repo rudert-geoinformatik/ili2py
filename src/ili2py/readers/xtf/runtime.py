@@ -236,14 +236,17 @@ class RuntimeLibrary:
         self, converters: dict[type, Converter] | None = None
     ) -> Iterator[None]:
         """
-        Registers BLACKBOX BINARY and the special types of the domains as xsdata converters,
-        see `converters.registered_types`.
+        Registers BLACKBOX BINARY, the special types of the domains and the enumerations as
+        xsdata converters, see `converters.registered_types`.
 
         Args:
             converters: Further converters, key is the type.
         """
         special_types = [self.classes[key] for key in self.special_types]
-        with registered_types(self.bin_bl_box, special_types, converters):
+        enumerations = [
+            self.classes[key] for key, spec in self.specs.items() if spec.kind == "enum"
+        ]
+        with registered_types(self.bin_bl_box, special_types, converters, enumerations):
             yield
 
     def read(self, source: str | Path | IO[bytes], backend: XtfBackend | None = None) -> Any:
