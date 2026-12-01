@@ -972,6 +972,31 @@ class Index:
                 return False
             type_tid = mandatory(type_object.super.ref)
 
+    def is_transferable_view(self, view_tid: str) -> bool:
+        """
+        Checks if the objects of a view are transferred. Only the views of a VIEW TOPIC which
+        are not TRANSIENT are (refman 2.3 3.3.8, 2.4 4.3.8), all the others are virtual and a
+        receiver derives them from the base classes.
+
+        ili2c does not write the mandatory Transient of a View into the IMD
+        (https://github.com/claeis/ili2c/issues/172), so a transient view of a VIEW TOPIC is
+        taken as transferable until it does.
+
+        Args:
+            view_tid: The tid of the view.
+
+        Returns:
+            True if the view is in a VIEW TOPIC and not TRANSIENT.
+        """
+        view = self.index.get(view_tid)
+        if not isinstance(view, View) or view.transient is True:
+            return False
+        data_unit_tid = self.topic_basket.get(mandatory_ref(view.element_in_package))
+        if data_unit_tid is None:
+            # a view on model level is never transferred
+            return False
+        return self.index[data_unit_tid].view_unit is True
+
     def _super_classes(self, class_tid: str) -> list[str]:
         """
         The classes a class extends, the nearest first.
