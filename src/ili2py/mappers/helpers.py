@@ -1047,6 +1047,21 @@ class Index:
             for position, element_tid in self.transfer_class.get(class_tid, [])
         }
 
+    def class_attributes(self, class_tid: str) -> list[str]:
+        """
+        The attributes of a class, structure or view in the order of the IMD. A view has only
+        the ones written in its objects (`class_view_attribute`).
+
+        Args:
+            class_tid: The tid of the class, structure or view.
+
+        Returns:
+            The tids of the attributes.
+        """
+        return self.class_class_attribute.get(class_tid) or self.class_view_attribute.get(
+            class_tid, []
+        )
+
     def handle_attr_or_param(self, element: AttrOrParam):
         """
         Adds an attribute (or a parameter) to the class or association it belongs to, see

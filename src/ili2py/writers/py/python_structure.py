@@ -50,6 +50,9 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta.ilismeta16_2022_10_10 impor
     Class as ImdClass,
 )
 from ili2py.interfaces.interlis.interlis_24.ilismeta.ilismeta16_2022_10_10 import (
+    ClassType as ImdClassType,
+)
+from ili2py.interfaces.interlis.interlis_24.ilismeta.ilismeta16_2022_10_10 import (
     CoordType as ImdCoordType,
 )
 from ili2py.interfaces.interlis.interlis_24.ilismeta.ilismeta16_2022_10_10 import (
@@ -793,7 +796,7 @@ class Class(Base):
 
     @staticmethod
     def oid_attribute(
-        imd_class: ImdClass, index: Index
+        imd_class: ImdClassType, index: Index
     ) -> tuple[Attribute | None, list[RelatedImport]]:
         """
         The TID field of a class or association with an OID definition, typed with the OID
@@ -979,7 +982,7 @@ class Class(Base):
         return list(roles.values())
 
     @classmethod
-    def from_imd(cls, imd_class: ImdClass, imd_model_data: ModelData, index: Index):
+    def from_imd(cls, imd_class: ImdClassType, imd_model_data: ModelData, index: Index):
         tid = mandatory(imd_class.tid)
         attributes = []
         related_class_imports: list[RelatedImport] = []
@@ -988,23 +991,18 @@ class Class(Base):
         point_like_attributes = []
         line_like_attributes = []
         polygon_like_attributes = []
-        # a view has only its transferred attributes, see `Index.class_view_attribute`
-        attribute_oids = index.class_class_attribute.get(tid) or (
-            index.class_view_attribute.get(tid, [])
-        )
-        if attribute_oids:
-            for imd_attr_or_param_oid in attribute_oids:
-                attribute = Attribute.from_imd(
-                    index.index[imd_attr_or_param_oid], imd_model_data, index
-                )
-                attributes.append(attribute)
-                if attribute.geometric_is_point_like:
-                    point_like_attributes.append(attribute)
-                if attribute.geometric_is_line_like:
-                    line_like_attributes.append(attribute)
-                if attribute.geometric_is_polygon_like:
-                    polygon_like_attributes.append(attribute)
-                related_class_imports += attribute.type_related_imports
+        for imd_attr_or_param_oid in index.class_attributes(tid):
+            attribute = Attribute.from_imd(
+                index.index[imd_attr_or_param_oid], imd_model_data, index
+            )
+            attributes.append(attribute)
+            if attribute.geometric_is_point_like:
+                point_like_attributes.append(attribute)
+            if attribute.geometric_is_line_like:
+                line_like_attributes.append(attribute)
+            if attribute.geometric_is_polygon_like:
+                polygon_like_attributes.append(attribute)
+            related_class_imports += attribute.type_related_imports
         if tid in index.association_to_class_ref_attributes:
             for role_tid, related_class_tid in index.association_to_class_ref_attributes[tid]:
                 role: ImdRole = index.index[role_tid]
@@ -1082,7 +1080,7 @@ class Class(Base):
         )
 
     @staticmethod
-    def class_name(imd_class: ImdClass) -> str:
+    def class_name(imd_class: ImdClassType) -> str:
         return mandatory(imd_class.name)
 
     @staticmethod
@@ -1776,6 +1774,31 @@ class Module(Base):
     type_definitions: list[dict] = field(default_factory=list)
     basket: Basket | None = field(default=None)
 
+    @staticmethod
+    def imd_classes(imd_model_data: ModelData, index: Index) -> list[ImdClassType]:
+        """
+        The elements of the model data which are rendered as dataclass by `Class.from_imd`:
+        the classes, the structures and the views whose objects are transferred
+        (`Index.is_transferable_view`). Associations are rendered on their own
+        (`Class.from_imd_association`).
+
+        Args:
+            imd_model_data: The model data of the IMD.
+            index: The index of the IMD.
+
+        Returns:
+            The classes, structures and views, in the order of the IMD per kind.
+        """
+        return Module.get_element_of_type_from_list(
+            ImdClass, imd_model_data.choice, ["Class", "Structure"]
+        ) + [
+            imd_view
+            for imd_view in Module.get_element_of_type_from_list(
+                ImdView, imd_model_data.choice
+            )
+            if index.is_transferable_view(mandatory(imd_view.tid))
+        ]
+
     @classmethod
     def from_imd(
         cls,
@@ -1787,15 +1810,8 @@ class Module(Base):
         tid = mandatory(imd_instance.tid)
         classes = []
         related_class_imports: list[RelatedImport] = []
-        imd_classes = cls.get_element_of_type_from_list(
-            ImdClass, imd_model_data.choice, ["Class", "Structure"]
-        ) + [
-            imd_view
-            for imd_view in cls.get_element_of_type_from_list(ImdView, imd_model_data.choice)
-            if index.is_transferable_view(mandatory(imd_view.tid))
-        ]
-        for imd_class in imd_classes:
-            if imd_class.element_in_package.ref == tid:
+        for imd_class in cls.imd_classes(imd_model_data, index):
+            if mandatory_ref(imd_class.element_in_package) == tid:
                 class_instance = Class.from_imd(imd_class, imd_model_data, index)
                 for attribute in class_instance.attributes:
                     if attribute.type_related_type_class:
