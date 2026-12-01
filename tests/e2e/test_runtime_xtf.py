@@ -45,6 +45,7 @@ class TestRuntimeXtf:
             "handwritten/Blackbox_V1/Blackbox23_V1.imd",
             "handwritten/Ring23_V1/Ring23_V1.imd",
             "handwritten/Associations_V1/Assoc23_V1.imd",
+            "handwritten/Views_V1/Views23_V1.imd",
             # 2.4
             "models/SZ_Waldreservate_V3/SZ_Waldreservate_V3.imd",
             "models/DMAVTYM_Alles_V1_1/DMAVTYM_Alles_V1_1.imd",
@@ -53,6 +54,7 @@ class TestRuntimeXtf:
             "handwritten/Blackbox_V1/Blackbox24_V1.imd",
             "handwritten/Associations_V1/Assoc24_V1.imd",
             "handwritten/EnumExtension_V1/Colour24_V1.imd",
+            "handwritten/Views_V1/Views24_V1.imd",
         ],
     )
     def test_runtime_writes_what_rendered_writes(

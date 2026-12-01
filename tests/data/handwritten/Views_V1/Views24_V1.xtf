@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ili:transfer xmlns:ili="http://www.interlis.ch/xtf/2.4/INTERLIS" xmlns:Views24_V1="http://www.interlis.ch/xtf/2.4/Views24_V1">
+	<ili:headersection>
+		<ili:models>
+			<ili:model>Views24_V1</ili:model>
+		</ili:models>
+		<ili:sender>ili2py</ili:sender>
+	</ili:headersection>
+	<ili:datasection>
+		<Views24_V1:TopicA ili:bid="bid1">
+			<Views24_V1:ClassA ili:tid="oid1">
+				<Views24_V1:attr1>text1</Views24_V1:attr1>
+				<Views24_V1:attr2>10</Views24_V1:attr2>
+			</Views24_V1:ClassA>
+			<Views24_V1:ClassA ili:tid="oid2">
+				<Views24_V1:attr1>text2</Views24_V1:attr1>
+				<Views24_V1:attr2>20</Views24_V1:attr2>
+			</Views24_V1:ClassA>
+		</Views24_V1:TopicA>
+		<Views24_V1:TopicViewA ili:bid="bid2">
+			<Views24_V1:ViewAllOf ili:tid="oid3">
+				<Views24_V1:attr1>text1</Views24_V1:attr1>
+				<Views24_V1:attr2>10</Views24_V1:attr2>
+				<Views24_V1:attr3>te</Views24_V1:attr3>
+			</Views24_V1:ViewAllOf>
+			<Views24_V1:ViewAllOf ili:tid="oid4">
+				<Views24_V1:attr1>text2</Views24_V1:attr1>
+				<Views24_V1:attr2>20</Views24_V1:attr2>
+				<Views24_V1:attr3>te</Views24_V1:attr3>
+			</Views24_V1:ViewAllOf>
+			<Views24_V1:ViewSelection ili:tid="oid5">
+				<Views24_V1:attr2>10</Views24_V1:attr2>
+			</Views24_V1:ViewSelection>
+			<Views24_V1:ViewSelection ili:tid="oid6">
+				<Views24_V1:attr2>20</Views24_V1:attr2>
+			</Views24_V1:ViewSelection>
+		</Views24_V1:TopicViewA>
+	</ili:datasection>
+</ili:transfer>
