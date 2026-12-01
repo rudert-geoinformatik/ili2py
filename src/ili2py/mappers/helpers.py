@@ -1064,9 +1064,11 @@ class Index:
 
     def handle_attr_or_param(self, element: AttrOrParam):
         """
-        Adds an attribute (or a parameter) to the class or association it belongs to, see
-        `class_class_attribute` and `class_association_attribute`. A parameter is added to the
-        attributes as well, they are written the same way in the transfer.
+        Adds an attribute (or a parameter) to the class, association or view it belongs to,
+        see `class_class_attribute`, `class_association_attribute` and
+        `class_view_attribute`. A parameter is added to the attributes as well, they are
+        written the same way in the transfer. A view keeps only what it writes into the
+        transfer (`is_view_transfer_attribute`).
 
         Args:
             element: The attribute or parameter.

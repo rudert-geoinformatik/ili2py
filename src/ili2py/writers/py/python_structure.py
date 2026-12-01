@@ -773,7 +773,11 @@ class Attribute(Base):
 
 @dataclass
 class Class(Base):
-    """Represents imd Class"""
+    """
+    Represents imd Class: a class, structure or association, and a view whose objects are
+    transferred (`kind` "View"). A view looks like any class to the reader, it just brings
+    its own TID and only the attributes it writes into the transfer.
+    """
 
     oid: Attribute | None = field(default=None)
     # extends a class with OID, the TID field comes from there (`Index.inherits_oid`)
@@ -983,6 +987,20 @@ class Class(Base):
 
     @classmethod
     def from_imd(cls, imd_class: ImdClassType, imd_model_data: ModelData, index: Index):
+        """
+        A class, structure or transferable view with its attributes, the roles embedded in
+        it, its constraints and the imports it needs. The view does not need any special
+        treatment here, the index hands over only the attributes it has in the transfer
+        (`Index.class_attributes`), the alias of its base stays outside.
+
+        Args:
+            imd_class: The class, structure or view.
+            imd_model_data: The model data of the IMD.
+            index: The index of the IMD.
+
+        Returns:
+            The class.
+        """
         tid = mandatory(imd_class.tid)
         attributes = []
         related_class_imports: list[RelatedImport] = []
@@ -1468,6 +1486,18 @@ class Basket:
 
     @classmethod
     def from_imd(cls, imd_class: DataUnit, index: Index):
+        """
+        The basket of a topic, one choice for each class its objects may be of
+        (`Index.allowed_in_basket_of_data_unit`). The basket of a VIEW TOPIC lists its views
+        too, they are choices as well as long as their objects are transferred.
+
+        Args:
+            imd_class: The basket (DataUnit) of the topic.
+            index: The index of the IMD.
+
+        Returns:
+            The basket.
+        """
         tid = mandatory(imd_class.tid)
         choices = []
         related_class_imports = []
@@ -1475,7 +1505,7 @@ class Basket:
         for type_oid in index.allowed_in_basket_of_data_unit[tid]:
             type_object = index.index[type_oid]
             if not (isinstance(type_object, ImdClass) or index.is_transferable_view(type_oid)):
-                # a transient view of a VIEW TOPIC is not rendered as class
+                # a view whose objects are not transferred has no class to choose
                 continue
             type_tid = mandatory(type_object.tid)
             type_name = mandatory(type_object.name)

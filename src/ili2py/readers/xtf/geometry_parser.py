@@ -301,7 +301,7 @@ class GeometryXmlParser(XtfXmlParser):
 
     After `parse`, `geometries` holds `(object, field name, XML subtree)` for every geometric
     field found. The rendered dataclasses are not hashable (`eq=True`), so a list and not a
-    dict.
+    dict. As `XtfXmlParser` it tells about the elements it has to skip.
 
     Attributes:
         geometry_tags: The qualified element names of the geometries (COORD, POLYLINE,
