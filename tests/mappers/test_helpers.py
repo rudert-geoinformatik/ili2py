@@ -123,6 +123,34 @@ class TestEnumNodePaths:
                     "blue.navy",
                 ],
             ),
+            # Tint refines red.light of Shade, red.dark keeps its place before it (#103)
+            (
+                "Colour24_V1.Tint",
+                [
+                    "red",
+                    "red.dark",
+                    "red.light",
+                    "red.light.pale",
+                    "red.light.bright",
+                    "green",
+                    "blue",
+                    "blue.navy",
+                ],
+            ),
+            # Mix adds to the sub enumeration of red and to the top, after the base values
+            (
+                "Colour24_V1.Mix",
+                [
+                    "red",
+                    "red.dark",
+                    "red.light",
+                    "red.medium",
+                    "green",
+                    "blue",
+                    "blue.navy",
+                    "yellow",
+                ],
+            ),
         ],
     )
     def test_values_of_an_extended_enumeration(self, colour_index, enum_type_tid, values):

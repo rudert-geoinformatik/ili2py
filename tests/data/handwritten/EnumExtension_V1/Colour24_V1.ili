@@ -6,6 +6,8 @@ MODEL Colour24_V1 (en) AT "https://ili2py.test" VERSION "2025-01-01" =
     Shade EXTENDS Colour = (red (dark, light), blue (navy));
     Tone EXTENDS Shade = (red (dark (deep, dim)));
     AnyTone = ALL OF Tone;
+    Tint EXTENDS Shade = (red (light (pale, bright)));
+    Mix EXTENDS Shade = (red (medium), yellow);
   TOPIC Paint =
     CLASS Pot =
       Leaf : Tone;
