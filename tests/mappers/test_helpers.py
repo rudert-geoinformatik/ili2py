@@ -165,3 +165,54 @@ class TestTransferOrder:
             "Assoc23_V1.Links.Ownership.Building",
             "Assoc23_V1.Links.Ownership.Share",
         ]
+
+
+@pytest.fixture(scope="module", params=["Views23_V1", "Views24_V1"])
+def views_index(resource_path_root, request) -> Index:
+    # the same views in INTERLIS 2.3 and 2.4, see handwritten/Views_V1/Readme.md
+    return read_index(resource_path_root, f"handwritten/Views_V1/{request.param}.imd")
+
+
+class TestViews:
+    @pytest.mark.parametrize(
+        "view_name, transferable",
+        [
+            # a view in a normal topic is never transferred
+            ("TopicA.ViewInTopic", False),
+            # the views of a VIEW TOPIC are
+            ("TopicViewA.ViewAllOf", True),
+            ("TopicViewA.ViewSelection", True),
+            # TRANSIENT, but ili2c does not tell it in the IMD (ili2c#172), so it counts as
+            # transferable until it does
+            ("TopicViewA.ViewTransient", True),
+            # a class is no view at all
+            ("TopicA.ClassA", False),
+        ],
+    )
+    def test_only_views_of_a_view_topic_are_transferable(
+        self, views_index, view_name, transferable
+    ):
+        model_name = views_index.root_model
+        assert views_index.is_transferable_view(f"{model_name}.{view_name}") is transferable
+
+    def test_a_view_has_its_attributes_without_the_base(self, views_index):
+        model_name = views_index.root_model
+        # the alias `base` is no attribute in the transfer, ALL OF base brings attr1 and attr2
+        # of the class, attr3 is the own one of the view
+        assert views_index.class_attributes(f"{model_name}.TopicViewA.ViewAllOf") == [
+            f"{model_name}.TopicViewA.ViewAllOf.attr1",
+            f"{model_name}.TopicViewA.ViewAllOf.attr2",
+            f"{model_name}.TopicViewA.ViewAllOf.attr3",
+        ]
+        # a selection keeps only what is selected
+        assert views_index.class_attributes(f"{model_name}.TopicViewA.ViewSelection") == [
+            f"{model_name}.TopicViewA.ViewSelection.attr2",
+        ]
+
+    def test_a_class_keeps_its_attributes(self, views_index):
+        model_name = views_index.root_model
+        # class_attributes answers for classes the same as before views came along
+        assert views_index.class_attributes(f"{model_name}.TopicA.ClassA") == [
+            f"{model_name}.TopicA.ClassA.attr1",
+            f"{model_name}.TopicA.ClassA.attr2",
+        ]
