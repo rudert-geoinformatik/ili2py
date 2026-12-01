@@ -47,8 +47,12 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta16 import DataSection
 
 
 class HasOptionalRef(Protocol):
+    """A reference element of the IMD (xsdata generated), it points by `ref` to a tid."""
+
     @property
-    def ref(self) -> str | None: ...
+    def ref(self) -> str | None:
+        """The tid the reference points to, optional as xsdata generated it."""
+        ...
 
 
 def mandatory[T](value: T | None) -> T:
@@ -85,6 +89,15 @@ def mandatory_ref(reference: HasOptionalRef | None) -> str:
 
 @dataclass
 class Reference:
+    """
+    An element of a model together with its type, as a lookup hands it out.
+
+    Attributes:
+        model: The name of the model the element belongs to.
+        type: The class of the element in the metamodel dataclasses.
+        instance: The element itself.
+    """
+
     model: str
     type: type[Any]
     instance: Any
@@ -114,16 +127,27 @@ class TranslatedModel:
 
 class Index:
     """
+    The knowledge of an IMD in one place. The metamodel (IlisMeta16) links its elements by
+    references only, the index walks them once and keeps every direction a reader needs as
+    dict or list, so nobody has to walk the metamodel again. Keys and values are tids.
+
     Attributes:
         index: The index of all elements which have a TID. The TID is the key.
+        models: The tids of the models in the order of the IMD, the last one is the root.
+        root_model: The model the IMD was compiled for, the last one of `models`.
         imported_p: Which Package is imported by what packages. The key of the dict is the
             package tid which has a list of tid's of packages which are importing it.
             IMPORTANT: Explicit imports only!
         importing_p: The other direction as imported_p. Key is the package tid which has a list
             of package tid's it is exporting. IMPORTANT: Explicit imports only!
+        depth_tree: The models by their import depth, each level a list of the models seen so
+            far, starting with the root model (`assemble_depth_tree`).
         allowed_in_basket_class_in_basket: Key is the class tid, and it has a list of basket
             tid's which is in.
-        allowed_in_basket_of_data_unit: TODO
+        allowed_in_basket_of_data_unit: The other direction as
+            allowed_in_basket_class_in_basket (AllowedInBasket of IlisMeta16). Key is the tid
+            of the DataUnit (the basket of a topic) and value is the list of the tids of the
+            classes its objects may be of.
         transfer_class: A representation of the Class construct out of the imd which is
             specifically for parsing transfer data more easily. The key is the class tid and it
             has a list of tuple containing the order number of the attribute and the tid to the
@@ -131,10 +155,19 @@ class Index:
         transfer_element: The other direction as transfer_class. The key is the attribute and
             the value is the element it is referenced to AttrOrParam OR ExplicitAssocAccess OR
             Role
-        ili1_transfer_class: TODO
-        ili1_ref_attr: TODO
-        base_class: TODO
-        class_related_type: TODO
+        ili1_transfer_class: The INTERLIS 1 counterpart of transfer_class (Ili1TransferElement
+            of IlisMeta16): key is the tid of a class, value is the list of the tids of the
+            attributes and roles which are written as reference attributes in an ITF.
+        ili1_ref_attr: The other direction as ili1_transfer_class: key is the tid of an
+            attribute or role, value is the list of the classes in whose ITF table it is a
+            reference attribute.
+        base_class: The classes a class related type points to, seen from the class (BaseClass
+            of IlisMeta16): key is the tid of the class, value is the list of the tids of the
+            class related types (roles, REFERENCE TO, OBJECT OF, CLASS types) which have it as
+            base class.
+        class_related_type: The other direction as base_class: key is the tid of a class
+            related type (e.g. a role), value is the tid of its base class, None until the IMD
+            told it. For a role it is the class the role points to.
         coord_type: Key is the tid of the CoordType, value is a list of tid's to the linked
             coordinates (NumType).
         axis: The opposite direction of coord_type. The key is the tid of the axis related
@@ -143,6 +176,8 @@ class Index:
             elements.
         line_form: The opposite direction of line_type. Key is the tid of the LineForm and
             value is the list of tid's of LineTypes which are of this LineForm.
+        types_used_by_attributes: Key is the tid of a type (a structure for BAG/LIST OF),
+            value is the list of the tids of the attributes using it.
         class_class_attribute: The key is the tid of Class of Kind Class and value is a list of
             tid's to the AttrOrParam which has attr_parent defined.
         class_class_parameter: The key is the tid of Class of Kind Class and value is a list of
@@ -151,19 +186,84 @@ class Index:
             is a list of tid's to the AttrOrParam which has attr_parent defined.
         class_association_parameter: The key is the tid of Class of Kind Association and value
             is a list of tid's to the AttrOrParam which has param_parent defined.
-        association_role: Key is the tid of the Role and value is a list of tid's to the Class
-            of kind Association belonging to the Role.
+        geometric_attributes: The tids of the attributes of a coord or line type.
+        geometric_attributes_multi: The ones of them which are MULTI (INTERLIS 2.4), or a BAG
+            or LIST of a structure holding a geometry.
+        geometric_attributes_line_form: Key is the tid of a line attribute, value is the list
+            of the tids of the line forms it allows (straights, arcs).
+        geometric_attributes_point_like: The tids of the COORD attributes.
+        geometric_attributes_line_like: The tids of the POLYLINE and DIRECTED POLYLINE
+            attributes.
+        geometric_attributes_polygon_like: The tids of the SURFACE and AREA attributes.
+        geometric_classes: Key is the tid of a class, value is the list of the tids of its
+            geometric attributes.
+        association_role: Key is the tid of the association and value is the list of the tids
+            of its roles.
         association_to_class_ref_attributes: Key is the tid of Class of kind Class and value is
             a list of tuple which contain the tid to the Role and the tid to the related Class
             kind Class. This is the the embedded reference, where the actual class gets the
             role as additional attribute in the transfer. It is taken from the IMD (Role with
             EmbeddedTransfer and TransferElement of the class), see `prepare_embedded_roles`.
+        association_as_class_ref_attributes: Never filled, a leftover of an earlier way to
+            decide the embedding.
+        association_bucket: Key is the tid of an association, value is the list of its roles as
+            tuple (role tid, tid of the class the role points to, strongness, min and max of
+            the multiplicity, max None for *).
+        associated_classes: Key is the tid of a class, value is the list of the tids of the
+            associations one of whose roles points to it.
+        aa_not_touched: The tids of the associations the old embedding rules
+            (`associations_embedded`) did not decide, more than two roles. Nobody reads it.
         oid_types: The tid's of the domains which are OID types, see `prepare_oid_types`.
+        types_bucket: The elements of the IMD by the name of their metamodel class, e.g.
+            `types_bucket["EnumType"]`.
+        types_kind_bucket: The same for elements with a kind, the key is `<class>.<kind>`, e.g.
+            `Class.Structure`.
+        type_super_classes: Key is the tid of an extending element, value is the list of the
+            tids of all the elements it extends, the nearest first.
+        type_sub_classes: Key is the tid of an extended element, value is the list of the tids
+            of the elements extending it, directly or further down.
+        metaelement_metaattributes: Key is the tid of a MetaElement, value is the list of the
+            tids of its MetaAttributes (`!!@` of the model).
         elements_in_package: Key is the tid of the package (Model, Submodel) and value is a
             list of tid's of elements which are in the package.
+        class_in_package: Key is the tid of the package, value is the list of the tids of its
+            classes of kind Class.
+        submodel_in_package: Key is the tid of a model, value is the list of the tids of its
+            topics (SubModel).
+        association_in_package: Key is the tid of the package, value is the list of the tids
+            of its associations.
+        elements_in_package_class_class: The same as class_in_package, taken from the
+            MetaElements.
+        elements_in_package_class_structure: Key is the tid of the package, value is the list
+            of the tids of its structures.
+        elements_in_package_class_association: The same as association_in_package, taken from
+            the MetaElements.
         topic_basket: Key is the tid of the package (SubModel) and value is the tid of the
             corresponding basket.
-        dependency_using: Key is the
+        class_subclassed_by: Key is the tid of a class, value is the list of the tids of the
+            classes extending it directly.
+        dependency_depends_on: Key is the tid of a DataUnit (basket), value is the list of the
+            tids of the DataUnits it depends on (DEPENDS ON of a topic).
+        dependency_used_by: The other direction: key is the tid of a DataUnit, value is the
+            list of the tids of the DataUnits depending on it.
+        object_oid_in_submodel: Key is the tid of a topic, value is the tid of the OID domain
+            of the objects of a class in it (OID AS).
+        object_oid_in_model: The same per model.
+        basket_oid_in_submodel: Key is the tid of a topic, value is the tid of its basket which
+            defines a BASKET OID.
+        basket_oid_in_model: The same per model.
+        class_with_simple_constraints: Key is the tid of a class, value is the list of the tids
+            of its simple constraints (MANDATORY CONSTRAINT and the like).
+        class_with_existence_constraints: The same for EXISTENCE CONSTRAINT.
+        class_with_unique_constraints: The same for UNIQUE.
+        class_with_set_constraints: The same for SET CONSTRAINT.
+        domain_with_simple_constraints: The simple constraints of a domain (INTERLIS 2.4),
+            key is the tid of the domain.
+        domain_with_existence_constraints: The same for EXISTENCE CONSTRAINT.
+        domain_with_unique_constraints: The same for UNIQUE.
+        domain_with_set_constraints: The same for SET CONSTRAINT.
+        types_in_domain: Key is the tid of a package, value is the list of its domains (no
+            local types of attributes and no axes).
         model_translations: Key is the tid of a MetaElement of an original model, value is a
             dict of language code to the translated name, see `handle_translation`.
         translated_models: Key is the tid of an original model which has a ModelTranslation
@@ -173,6 +273,11 @@ class Index:
     """
 
     def __init__(self, data_section: DataSection):
+        """
+        Args:
+            data_section: The data section of the IMD, its ModelData and ModelTranslation
+                baskets.
+        """
         self.aa_not_touched: list = []
         self.index: dict = {}
         self.imported_p: dict = {}
@@ -282,6 +387,14 @@ class Index:
         _ = self.associations_embedded
 
     def assemble_depth_tree(self, model_name: str, visited_models: list):
+        """
+        Adds a level to `depth_tree` for the models a model imports which were not seen yet,
+        then goes down into each of them.
+
+        Args:
+            model_name: The tid of the model.
+            visited_models: The models seen so far, extended on the way.
+        """
         selected_models = []
         for importing in self.importing_p[model_name]:
             if importing not in visited_models:
@@ -311,10 +424,25 @@ class Index:
         return Multiplicity(min=0, max=1 if role.strongness == "Comp" else None)
 
     def prepare_tree(self, element: Any):
+        """
+        The second walk over the elements, once all of them are in `index`: the references are
+        resolved and the element is sorted into the buckets of its type.
+
+        Args:
+            element: An element of a ModelData basket.
+        """
         self.resolve_references(element)
         self.handle_types(element)
 
     def _follow_super_ref(self, element: ExtendableMetype, super_references_list: list):
+        """
+        Walks the Super chain of an element up, collects the tids it extends and registers the
+        element as sub class at each of them (`type_sub_classes`).
+
+        Args:
+            element: The extending element.
+            super_references_list: The tids collected so far, extended on the way.
+        """
         if element.super is not None:
             reference = mandatory(element.super.ref)
             if reference not in self.type_sub_classes:
@@ -325,6 +453,13 @@ class Index:
             self._follow_super_ref(self.index[reference], super_references_list)
 
     def handle_types(self, element: Any):
+        """
+        Sorts an element into `types_bucket` (and `types_kind_bucket`) and, if it extends
+        another one, keeps its super types (`type_super_classes`).
+
+        Args:
+            element: An element of the IMD.
+        """
         if element.__class__.__name__ not in self.types_bucket:
             self.types_bucket[element.__class__.__name__] = []
         self.types_bucket[element.__class__.__name__].append(element)
@@ -386,6 +521,7 @@ class Index:
     def handle_import(self, element: Import):
         """
         Resolves the Import references between Models.
+
         Args:
             element: The import reference which will be handled.
         """
@@ -406,6 +542,8 @@ class Index:
 
     def handle_allowed_in_basket(self, element: AllowedInBasket):
         """
+        Links a class and the baskets its objects may be in (AllowedInBasket of IlisMeta16),
+        see `allowed_in_basket_class_in_basket` and `allowed_in_basket_of_data_unit`.
 
         Args:
             element: The allowed-in-basket reference which will be handled.
@@ -420,6 +558,13 @@ class Index:
             class_in_basket_bucket.append(class_in_basket)
 
     def handle_transfer_element(self, element: TransferElement):
+        """
+        Keeps the order ili2c transfers the attributes and roles of a class in
+        (TransferElement of IlisMeta16), see `transfer_class` and `transfer_order`.
+
+        Args:
+            element: The transfer element reference.
+        """
         transfer_class = mandatory_ref(element.transfer_class)
         transfer_element = mandatory(element.transfer_element)
         transfer_element_ref = mandatory(transfer_element.ref)
@@ -429,6 +574,13 @@ class Index:
             transfer_class_bucket.append((transfer_element.order_pos, transfer_element_ref))
 
     def handle_ili1_transfer_element(self, element: Ili1TransferElement):
+        """
+        Keeps the reference attributes of a class in an INTERLIS 1 transfer
+        (Ili1TransferElement of IlisMeta16), see `ili1_transfer_class`.
+
+        Args:
+            element: The ITF transfer element reference.
+        """
         ili1_transfer_class = mandatory_ref(element.ili1_transfer_class)
         ili1_ref_attr = mandatory_ref(element.ili1_ref_attr)
         ili1_transfer_class_bucket = self.ili1_transfer_class[ili1_transfer_class]
@@ -439,6 +591,14 @@ class Index:
             ili1_transfer_class_bucket.append(ili1_ref_attr)
 
     def handle_base_class(self, element: BaseClass):
+        """
+        Links a class related type to its base class (BaseClass of IlisMeta16). A role is one
+        of them, its base class is the class it points to, so the roles of an association are
+        collected here as well (`association_bucket`, `associated_classes`).
+
+        Args:
+            element: The base class reference.
+        """
         base_class_ref = mandatory_ref(element.base_class)
         crt_ref = mandatory_ref(element.crt)
         base_class_bucket = self.base_class[base_class_ref]
@@ -469,6 +629,12 @@ class Index:
             self.associated_classes[base_class.tid].append(association.tid)
 
     def handle_axis_spec(self, element: AxisSpec):
+        """
+        Links a coord type and its axes, see `coord_type` and `axis`.
+
+        Args:
+            element: The axis reference.
+        """
         coord_type = mandatory_ref(element.coord_type)
         axis = mandatory_ref(element.axis)
         coord_type_bucket = self.coord_type[coord_type]
@@ -477,6 +643,13 @@ class Index:
             coord_type_bucket.append(axis)
 
     def handle_lines_form(self, element: LinesForm):
+        """
+        Links a line type and its line forms (straights, arcs, own ones), see `line_type` and
+        `line_form`.
+
+        Args:
+            element: The line form reference.
+        """
         line_form = mandatory_ref(element.line_form)
         line_type = mandatory_ref(element.line_type)
         line_form_bucket = self.line_form[line_form]
@@ -487,6 +660,12 @@ class Index:
             line_form_bucket.append(line_type)
 
     def handle_role(self, element: Role):
+        """
+        Adds a role to its association, see `association_role`.
+
+        Args:
+            element: The role.
+        """
         # a Role is always part of an association (AssocRole)
         association = mandatory_ref(element.association)
         if association not in self.association_role:
@@ -494,12 +673,26 @@ class Index:
         self.association_role[association].append(element.tid)
 
     def handle_metaattribute(self, element: MetaAttribute):
+        """
+        Adds a meta attribute to the element it describes, see `metaelement_metaattributes`.
+
+        Args:
+            element: The meta attribute.
+        """
         meta_element = mandatory_ref(element.meta_element)
         if meta_element not in self.metaelement_metaattributes:
             self.metaelement_metaattributes[meta_element] = []
         self.metaelement_metaattributes[meta_element].append(element.tid)
 
     def handle_element_in_package(self, element: MetaElementType):
+        """
+        Sorts a MetaElement into the package it belongs to (`elements_in_package` and the
+        buckets by kind of class), a basket into `topic_basket` and its BASKET OID into
+        `basket_oid_in_submodel` / `basket_oid_in_model`.
+
+        Args:
+            element: The MetaElement.
+        """
         if (
             element.element_in_package
             and hasattr(element.element_in_package, "ref")
@@ -567,6 +760,13 @@ class Index:
                 )
 
     def handle_dependency(self, element: Dependency):
+        """
+        Keeps the DEPENDS ON of a topic in both directions, see `dependency_depends_on` and
+        `dependency_used_by`.
+
+        Args:
+            element: The dependency.
+        """
         if element.using and hasattr(element.using, "ref") and element.using.ref:
             if element.using.ref not in self.dependency_used_by:
                 self.dependency_used_by[element.using.ref] = []
@@ -788,6 +988,15 @@ class Index:
             type_tid = mandatory(type_object.super.ref)
 
     def _super_classes(self, class_tid: str) -> list[str]:
+        """
+        The classes a class extends, the nearest first.
+
+        Args:
+            class_tid: The tid of the class.
+
+        Returns:
+            The tids of the super classes.
+        """
         super_classes = []
         class_object = self.index[class_tid]
         while class_object.super is not None:
@@ -826,6 +1035,15 @@ class Index:
         }
 
     def handle_attr_or_param(self, element: AttrOrParam):
+        """
+        Adds an attribute (or a parameter) to the class or association it belongs to, see
+        `class_class_attribute` and `class_association_attribute`. A parameter is added to the
+        attributes as well, `class_class_parameter` and `class_association_parameter` stay
+        empty.
+
+        Args:
+            element: The attribute or parameter.
+        """
         if element.attr_parent:
             referenced_class = self.index[element.attr_parent.ref]
             if referenced_class.kind in ["Class", "Structure"]:
@@ -848,6 +1066,13 @@ class Index:
                 self.class_association_attribute[element.param_parent.ref].append(element.tid)
 
     def handle_class(self, element: Class):
+        """
+        Keeps the OID domain of the objects per topic and model (`object_oid_in_submodel`,
+        `object_oid_in_model`) and which class extends which (`class_subclassed_by`).
+
+        Args:
+            element: The class, structure, association or view.
+        """
         if element.oid and element.element_in_package:
             package = self.index[element.element_in_package.ref]
             if isinstance(package, SubModel):
@@ -860,6 +1085,13 @@ class Index:
             self.class_subclassed_by[element.super.ref].append(element.tid)
 
     def handle_constraint(self, element: ConstraintType):
+        """
+        Adds a constraint to the class or domain it applies to, by its kind, see the
+        `class_with_*_constraints` and `domain_with_*_constraints`.
+
+        Args:
+            element: The constraint.
+        """
         if isinstance(element, SimpleConstraintType):
             if element.to_class:
                 if element.to_class.ref not in self.class_with_simple_constraints:
@@ -902,6 +1134,13 @@ class Index:
             logging.warning(f"Constraint was not handled as expected: {element}")
 
     def handle_domain_type(self, element: DomainTypeType):
+        """
+        Adds a domain to its package (`types_in_domain`), the local types of attributes
+        (`TYPE`) and the axes of coord types are no domains.
+
+        Args:
+            element: The type.
+        """
         if element.name not in ["TYPE", "C1", "C2", "C3"] and element.element_in_package:
             if element.element_in_package.ref not in self.types_in_domain:
                 self.types_in_domain[element.element_in_package.ref] = []
@@ -913,6 +1152,18 @@ class Index:
         origin_type: CoordType | LineType | None = None,
         multi: bool = False,
     ):
+        """
+        Sorts an attribute of a coord or line type into the geometric buckets (point, line,
+        polygon like, multi, line forms, `geometric_classes`). A structure holding a geometry
+        passes it on to the attributes using the structure, so an attribute of a BAG OF such
+        a structure counts as multi geometry.
+
+        Args:
+            element: The attribute.
+            origin_type: The geometric type when passed on from a structure, None to take
+                the type of the attribute.
+            multi: If the geometry passed on is multi.
+        """
         type_definition = origin_type or self.index[mandatory_ref(element.type_value)]
         if isinstance(type_definition, (CoordType, LineType)):
             inner_multi = multi if origin_type else bool(type_definition.multi)
@@ -978,6 +1229,13 @@ class Index:
                 )
 
     def handle_multivalue_type(self, element: AttrOrParam):
+        """
+        Does nothing yet, BAG and LIST OF are taken from the attribute types where they are
+        needed.
+
+        Args:
+            element: The attribute.
+        """
         pass
 
     def enum_node_paths(self, enum_type_tid: str) -> list[tuple[str, ...]]:
@@ -1018,7 +1276,15 @@ class Index:
         return list(merged.values())
 
     def enum_value_of(self, path: tuple[str, ...]) -> str:
-        """The value of a path of EnumNodes as the XTF writes it, the names joined by dots."""
+        """
+        The value of a path of EnumNodes as the XTF writes it, the names joined by dots.
+
+        Args:
+            path: The tids of the EnumNodes, from the top down (`enum_node_paths`).
+
+        Returns:
+            The value, e.g. `red.dark`.
+        """
         return ".".join(mandatory(self.index[node_tid].name) for node_tid in path)
 
     @cached_property
@@ -1031,6 +1297,16 @@ class Index:
         return children
 
     def _enum_child_paths(self, node_tid: str, path: tuple[str, ...]) -> list[tuple[str, ...]]:
+        """
+        The paths below a node, depth first, each node comes right before its children.
+
+        Args:
+            node_tid: The tid of the node to start from (the TOP node of an EnumType).
+            path: The path leading to the node, empty for TOP.
+
+        Returns:
+            The paths.
+        """
         paths: list[tuple[str, ...]] = []
         for child_tid in self.enum_node_children.get(node_tid, []):
             child_path = (*path, child_tid)
@@ -1148,6 +1424,16 @@ class Index:
 
     @property
     def associations_embedded(self):
+        """
+        The embedding of associations as it was decided before ili2c told it in the IMD, by
+        the multiplicities (ili2-refman_2006-04-13_d.pdf, 3.3.9). Key is the tid of the class
+        the role is embedded in, value the list of the role tuples (see
+        `association_bucket`). Replaced by `association_to_class_ref_attributes`
+        (`prepare_embedded_roles`), it is only evaluated for `aa_not_touched` any more.
+
+        Returns:
+            The embedded roles per class.
+        """
         associations_embedded: dict = {}
         association_classes = self.association_classes
         for association_oid in self.association_bucket:
@@ -1213,7 +1499,16 @@ class Index:
         return associations_embedded
 
     def switch(self, d, key):
-        # Dict hat genau 2 Keys
+        """
+        The other one of two items, e.g. the opposite role of an association.
+
+        Args:
+            d: A dict of exactly two items.
+            key: The key of the one item.
+
+        Returns:
+            The value of the other item.
+        """
         k1, k2 = d.keys()
         return d[k2] if key == k1 else d[k1]
 
