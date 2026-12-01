@@ -108,6 +108,21 @@ geometrie.metadata["geometric"]["arcs"]  # True, if the polyline may contain arc
 
 The runtime classes carry the same metadata (see [Runtime Classes](runtime_classes.md)).
 
+### Views
+
+A view (`VIEW`) is mostly virtual, a receiver derives its objects from the classes it is built on. Only the views of a
+`VIEW TOPIC` which are not `TRANSIENT` are transferred (refman 2.3 3.3.8, 2.4 4.3.8), those become classes of the
+library like any other class:
+
+- the class of a view has a TID and the attributes the view writes into the transfer: the ones of `ALL OF` and of
+  `ATTRIBUTE`, in the order of the view. The alias of the base (`base ~ Model.Topic.Class`) is not one of them.
+- an attribute taken from the base (`attr := base -> attr`) has the type of the attribute of the base.
+- the basket class of the `VIEW TOPIC` lists the views as its elements, the topic is part of the transfer.
+
+A view in a normal topic gets no class. ili2c does not write `TRANSIENT` of a view into the IMD
+([ili2c#172](https://github.com/claeis/ili2c/issues/172)), so a transient view of a `VIEW TOPIC` gets a class as well
+until it does. The objects of a view are read as they are in the XTF, they are not derived from the base classes.
+
 ### Constraints
 
 The detailed implementation of constraints is another key feature in interlis. Since **_ili2py_** does not validate
@@ -209,6 +224,11 @@ namespace prefixes (`ns_map`, key `None` is the default namespace).
 
 An XTF of the other INTERLIS version (e.g. 2.4 data read with the classes of a 2.3 model) is refused right away with a
 `ParserError` naming both root elements.
+
+An element the classes do not know, e.g. an object of a view which is not transferred, is refused as well
+(`ParserError: Unknown property`, the default of xsdata). With `fail_on_unknown_properties=False` in the
+`parser_config` the backend reads on and skips it, but logs a warning for each skipped object, so nothing gets lost
+without a word.
 
 !!! tip
     The same classes can be built at runtime from the IMD, without generating a library first, see
