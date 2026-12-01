@@ -864,6 +864,117 @@ class Class(Base):
         )
 
     @classmethod
+    def from_imd_association(
+        cls, association_object: ImdClass, imd_model_data: ModelData, index: Index
+    ) -> tuple["Class | None", list[RelatedImport]]:
+        """
+        An association as class. Transferred as own class (`Index.is_association_class`) it
+        holds its roles and attributes in the order ili2c transfers them and its TID if it
+        defines an OID. Embedded in the classes it links, only its attributes are left, the
+        class stands for the element of the role then (`embedded`).
+
+        Args:
+            association_object: The association.
+            imd_model_data: The model data of the IMD.
+            index: The index of the IMD.
+
+        Returns:
+            The class, None if the association transfers nothing of its own, and the imports
+            the module needs for it.
+        """
+        association_oid = mandatory(association_object.tid)
+        association_construct = index.association_bucket.get(association_oid)
+        own_class = bool(association_construct) and index.is_association_class(association_oid)
+        module_imports: list[RelatedImport] = []
+        attributes = [
+            Attribute.from_imd(index.index[attribute_oid], imd_model_data, index)
+            for attribute_oid in index.class_association_attribute.get(association_oid, [])
+        ]
+        for attribute in attributes:
+            module_imports += attribute.type_related_imports
+        if own_class and association_construct:
+            positions = index.transfer_order(association_oid)
+            attributes = sorted(
+                cls.association_roles(association_object, association_construct, index)
+                + attributes,
+                key=lambda attribute: positions.get(attribute.identifier, len(positions)),
+            )
+        super_reference = None
+        type_reference_imports: list[RelatedImport] = []
+        if association_object.super:
+            super_reference, type_reference_import = cls.decide_type_reference(
+                mandatory_ref(association_object.super), association_oid, index
+            )
+            if type_reference_import:
+                type_reference_imports = [type_reference_import]
+                module_imports.append(type_reference_import)
+        oid_attribute, oid_imports = cls.oid_attribute(association_object, index)
+        module_imports += oid_imports
+        if not (super_reference or attributes):
+            return None, module_imports
+        association = cls(
+            name=mandatory(association_object.name),
+            identifier=association_oid,
+            oid=oid_attribute if own_class else None,
+            inherits_oid=index.inherits_oid(association_oid),
+            embedded=not own_class,
+            doc=cls.doc_string(association_object.documentation),
+            meta_attributes=cls.assemble_meta_attributes(index, association_oid),
+            super_class=super_reference,
+            attributes=attributes,
+            abstract=mandatory(association_object.abstract),
+            related_class_imports=type_reference_imports,
+            enumerations=[],
+            kind="Association",
+            translations=index.model_translations.get(association_oid, {}),
+        )
+        return association, module_imports
+
+    @classmethod
+    def association_roles(
+        cls, association_object: ImdClass, association_construct: list, index: Index
+    ) -> list[Attribute]:
+        """
+        The roles of an association transferred as own class, each one a reference. A role
+        linking several classes (OR) is one attribute with all of them as targets.
+
+        Args:
+            association_object: The association.
+            association_construct: The roles (`Index.association_bucket`).
+            index: The index of the IMD.
+
+        Returns:
+            The roles as attributes.
+        """
+        roles: dict[str, Attribute] = {}
+        package_name = Attribute.get_model_name_from_type(association_object, index)
+        for role_oid, referenced_class_oid, *_ in association_construct:
+            role_object: ImdRole = index.index[role_oid]
+            role_name = mandatory(role_object.name)
+            if role_name in roles:
+                logging.debug(
+                    "We skip association attribute. Attribute with same name was added "
+                    "already (this is likely due to an OR role combination in "
+                    f"{association_object.tid}) => {role_object}"
+                )
+                roles[role_name].reference_targets.append(referenced_class_oid)
+                continue
+            roles[role_name] = Attribute(
+                name=role_name,
+                identifier=role_oid,
+                doc=cls.doc_string(role_object.documentation),
+                meta_attributes=cls.assemble_meta_attributes(index, role_oid),
+                types=["Ref"],
+                type_restrictions=Attribute.construct_type_restrictions(role_object),
+                enumeration=None,
+                line_type=None,
+                reference_targets=[referenced_class_oid],
+                namespace_package=package_name,
+                translations=index.model_translations.get(role_oid, {}),
+            )
+        return list(roles.values())
+
+    @classmethod
     def from_imd(cls, imd_class: ImdClass, imd_model_data: ModelData, index: Index):
         tid = mandatory(imd_class.tid)
         attributes = []
@@ -1758,113 +1869,13 @@ class Module(Base):
         if basket_ref:
             basket = Basket.from_imd(index.index[basket_ref], index)
             related_class_imports = related_class_imports + basket.related_class_imports
-        association_oids = index.elements_in_package_class_association.get(tid)
-        if association_oids:
-            for association_oid in association_oids:
-                association_object = index.index[association_oid]
-                association_construct = index.association_bucket.get(association_oid)
-                attributes: list[Attribute] = []
-                own_class = bool(association_construct) and index.is_association_class(
-                    association_oid
-                )
-                association_attributes = [
-                    Attribute.from_imd(index.index[attribute_oid], imd_model_data, index)
-                    for attribute_oid in index.class_association_attribute.get(
-                        association_oid, []
-                    )
-                ]
-                for attribute in association_attributes:
-                    related_class_imports += attribute.type_related_imports
-                if own_class and association_construct:
-                    association_attribute_names: list[str] = []
-                    for (
-                        role_oid,
-                        referenced_class_oid,
-                        _strongness,
-                        _min,
-                        _max,
-                    ) in association_construct:
-                        role_object: ImdRole = index.index[role_oid]
-                        role_name = mandatory(role_object.name)
-                        if role_name in association_attribute_names:
-                            logging.debug(
-                                "We skip association attribute. Attribute with same name "
-                                "was added "
-                                "already (this is likely due to an OR role combination "
-                                "in "
-                                f"{association_object.tid}) => {role_object}"
-                            )
-                            attributes[
-                                association_attribute_names.index(role_name)
-                            ].reference_targets.append(referenced_class_oid)
-                            continue
-                        association_attribute_names.append(role_name)
-                        package_name = Attribute.get_model_name_from_type(
-                            association_object, index
-                        )
-                        attributes.append(
-                            Attribute(
-                                name=role_name,
-                                identifier=role_oid,
-                                doc=cls.doc_string(role_object.documentation),
-                                meta_attributes=cls.assemble_meta_attributes(index, role_oid),
-                                types=["Ref"],
-                                type_restrictions=Attribute.construct_type_restrictions(
-                                    role_object
-                                ),
-                                enumeration=None,
-                                line_type=None,
-                                reference_targets=[referenced_class_oid],
-                                namespace_package=package_name,
-                                translations=index.model_translations.get(role_oid, {}),
-                            )
-                        )
-                super_reference = None
-                type_reference_imports: list[RelatedImport] = []
-                if association_object.super:
-                    super_reference, type_reference_import = Class.decide_type_reference(
-                        association_object.super.ref, association_object.tid, index
-                    )
-                    if type_reference_import:
-                        type_reference_imports = [type_reference_import]
-                        related_class_imports.append(type_reference_import)
-                if own_class:
-                    # the attributes of the association come after its roles, in the order
-                    # ili2c transfers them
-                    positions = index.transfer_order(association_oid)
-                    attributes = sorted(
-                        attributes + association_attributes,
-                        key=lambda attribute: positions.get(
-                            attribute.identifier, len(positions)
-                        ),
-                    )
-                else:
-                    attributes = association_attributes
-                oid_attribute, oid_imports = Class.oid_attribute(association_object, index)
-                related_class_imports += oid_imports
-                if super_reference or attributes:
-                    classes.append(
-                        Class(
-                            name=association_object.name,
-                            identifier=association_object.tid,
-                            oid=oid_attribute if own_class else None,
-                            inherits_oid=index.inherits_oid(association_oid),
-                            embedded=not own_class,
-                            doc=cls.doc_string(association_object.documentation),
-                            meta_attributes=cls.assemble_meta_attributes(
-                                index, association_object.tid
-                            ),
-                            super_class=super_reference,
-                            attributes=attributes,
-                            abstract=association_object.abstract,
-                            related_class_imports=type_reference_imports,
-                            enumerations=[],
-                            kind="Association",
-                            translations=index.model_translations.get(
-                                association_object.tid, {}
-                            ),
-                        )
-                    )
+        for association_oid in index.elements_in_package_class_association.get(tid, []):
+            association, association_imports = Class.from_imd_association(
+                index.index[association_oid], imd_model_data, index
+            )
+            related_class_imports += association_imports
+            if association is not None:
+                classes.append(association)
         return cls(
             identifier=tid,
             name=mandatory(imd_instance.name),

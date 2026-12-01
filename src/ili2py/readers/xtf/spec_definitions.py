@@ -320,13 +320,7 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
             meta=self.class_meta(definition, package_name),
             doc=self.member_docstring(" ".join(definition.doc), "Attributes", members),
         )
-        for attribute in definition.attributes:
-            if attribute.enumeration:
-                self.enumerations([attribute.enumeration], body)
-            if attribute.line_type:
-                self.line_types([attribute.line_type], body)
-            if attribute.type_related_type_class:
-                self.classes([attribute.type_related_type_class], body, package_name)
+        self.nest_attribute_types(definition.attributes, body, package_name)
         spec.fields = self.object_fields(definition) + [
             self.attribute_field(attribute) for attribute in definition.attributes
         ]
@@ -341,6 +335,26 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
             *self.geom_properties(definition),
         ]
         return spec
+
+    def nest_attribute_types(
+        self, attributes: list[Attribute], body: Place, package_name: str
+    ) -> None:
+        """
+        What the attributes bring along, their enumeration, line type or structure, nested in
+        the class body, so the fields find it by its short name.
+
+        Args:
+            attributes: The attributes of the class.
+            body: The body of the class.
+            package_name: The name of the package (model) it belongs to.
+        """
+        for attribute in attributes:
+            if attribute.enumeration:
+                self.enumerations([attribute.enumeration], body)
+            if attribute.line_type:
+                self.line_types([attribute.line_type], body)
+            if attribute.type_related_type_class:
+                self.classes([attribute.type_related_type_class], body, package_name)
 
     def embedded_association_spec(
         self, definition: Class, place: Place, package_name: str
@@ -371,15 +385,7 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
         attributes, attributes_body = self.declare(
             "Attributes", body, meta={"namespace": meta["namespace"]}
         )
-        for attribute in definition.attributes:
-            if attribute.enumeration:
-                self.enumerations([attribute.enumeration], attributes_body)
-            if attribute.line_type:
-                self.line_types([attribute.line_type], attributes_body)
-            if attribute.type_related_type_class:
-                self.classes(
-                    [attribute.type_related_type_class], attributes_body, package_name
-                )
+        self.nest_attribute_types(definition.attributes, attributes_body, package_name)
         attributes.fields = [
             self.attribute_field(attribute) for attribute in definition.attributes
         ]

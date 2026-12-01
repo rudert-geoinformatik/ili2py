@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Any, Protocol
 
 from ili2py.interfaces.interlis.interlis_24.ilismeta.ilismeta16_2022_10_10 import (
@@ -1020,14 +1021,18 @@ class Index:
         """The value of a path of EnumNodes as the XTF writes it, the names joined by dots."""
         return ".".join(mandatory(self.index[node_tid].name) for node_tid in path)
 
+    @cached_property
+    def enum_node_children(self) -> dict[str, list[str]]:
+        """The child nodes of an EnumNode in the order of the IMD, key is the parent tid."""
+        children: dict[str, list[str]] = {}
+        for node in self.types_bucket.get("EnumNode", []):
+            if node.parent_node is not None:
+                children.setdefault(node.parent_node.ref, []).append(node.tid)
+        return children
+
     def _enum_child_paths(self, node_tid: str, path: tuple[str, ...]) -> list[tuple[str, ...]]:
-        if not hasattr(self, "_enum_children"):
-            self._enum_children: dict[str, list[str]] = {}
-            for node in self.types_bucket.get("EnumNode", []):
-                if node.parent_node is not None:
-                    self._enum_children.setdefault(node.parent_node.ref, []).append(node.tid)
         paths: list[tuple[str, ...]] = []
-        for child_tid in self._enum_children.get(node_tid, []):
+        for child_tid in self.enum_node_children.get(node_tid, []):
             child_path = (*path, child_tid)
             paths.append(child_path)
             paths += self._enum_child_paths(child_tid, child_path)
