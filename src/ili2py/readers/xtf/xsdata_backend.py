@@ -28,7 +28,6 @@ from typing import IO, Any, TypeVar
 from lxml import etree  # type: ignore[import-untyped]
 from xsdata.formats.dataclass.context import XmlContext
 from xsdata.formats.dataclass.models.elements import XmlVar
-from xsdata.formats.dataclass.parsers import XmlParser
 from xsdata.formats.dataclass.parsers.config import ParserConfig
 from xsdata.formats.dataclass.serializers import XmlSerializer
 from xsdata.formats.dataclass.serializers.config import SerializerConfig
@@ -55,7 +54,7 @@ from ili2py.readers.xtf.geometry import (
 from ili2py.readers.xtf.geometry_parser import (
     GeometryBuilder,
     GeometryXmlParser,
-    XtfLxmlEventHandler,
+    XtfXmlParser,
 )
 
 T = TypeVar("T")
@@ -958,7 +957,7 @@ class XsdataBackend(XtfBackend):
         if isinstance(source, Path):
             source = str(source)
         if not self.compact_geometry:
-            parser = XmlParser(config=self.parser_config, handler=XtfLxmlEventHandler)
+            parser = XtfXmlParser(config=self.parser_config)
             return parser.parse(source, transfer_class)
         tags = self.geometry_tags(transfer_class)
         geometry_parser = GeometryXmlParser(
