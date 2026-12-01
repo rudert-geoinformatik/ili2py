@@ -1286,7 +1286,8 @@ class Index:
         An extended enumeration (`Super`) keeps the values of its base, the IMD lists only
         the nodes the extension refines or adds: `red` of the base refined to `red (dark,
         light)` gives `red`, `red.dark`, `red.light` in the place of `red`, the other values
-        of the base stay where they are (refman 2.3, 2.8.2).
+        of the base stay where they are. Elements added to a (sub) enumeration come after
+        the ones of the base, like the `mergeTree` of ili2c (refman 2.3, 2.8.2).
 
         Args:
             enum_type_tid: The tid of the EnumType.
@@ -1298,22 +1299,32 @@ class Index:
         enum_type = self.index[enum_type_tid]
         if enum_type.super is None:
             return own
-        own_by_value = {self.enum_value_of(path): path for path in own}
-        merged: dict[str, tuple[str, ...]] = {}
-        for base_path in self.enum_node_paths(mandatory_ref(enum_type.super)):
-            base_value = self.enum_value_of(base_path)
-            if base_value in merged:
-                # its refinement came with the node above already
-                continue
-            refined = {
-                value: path
-                for value, path in own_by_value.items()
-                if (value == base_value or value.startswith(f"{base_value}."))
-                and value not in merged
-            }
-            merged |= refined or {base_value: base_path}
-        merged |= {value: path for value, path in own_by_value.items() if value not in merged}
-        return list(merged.values())
+        base = self.enum_node_paths(mandatory_ref(enum_type.super))
+        # the base sets the order, a node of the extension takes the place of its base node
+        path_by_value = {self.enum_value_of(path): path for path in base} | {
+            self.enum_value_of(path): path for path in own
+        }
+        child_values: dict[str, list[str]] = {}
+        for value in path_by_value:
+            child_values.setdefault(value.rpartition(".")[0], []).append(value)
+        return [path_by_value[value] for value in self._enum_values_below("", child_values)]
+
+    @staticmethod
+    def _enum_values_below(value: str, child_values: dict[str, list[str]]) -> list[str]:
+        """
+        The values below a value, depth first, each value comes right before its children.
+
+        Args:
+            value: The value to start from, empty for the top.
+            child_values: The values of the children of a value, key is the value.
+
+        Returns:
+            The values.
+        """
+        values: list[str] = []
+        for child_value in child_values.get(value, []):
+            values += [child_value, *Index._enum_values_below(child_value, child_values)]
+        return values
 
     def enum_value_of(self, path: tuple[str, ...]) -> str:
         """
