@@ -435,8 +435,9 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
                     },
                 )
             )
-        elif definition.kind == "Class" and not definition.inherits_oid:
-            # an extending class keeps the TID field of the class defining the OID
+        elif definition.kind in ["Class", "View"] and not definition.inherits_oid:
+            # an extending class keeps the TID field of the class defining the OID, the
+            # objects of a view always have a TID
             fields.append(
                 self.tid_field(
                     None,

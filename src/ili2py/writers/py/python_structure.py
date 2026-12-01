@@ -64,6 +64,9 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta.ilismeta16_2022_10_10 impor
 from ili2py.interfaces.interlis.interlis_24.ilismeta.ilismeta16_2022_10_10 import (
     Role as ImdRole,
 )
+from ili2py.interfaces.interlis.interlis_24.ilismeta.ilismeta16_2022_10_10 import (
+    View as ImdView,
+)
 from ili2py.mappers.helpers import Index, mandatory, mandatory_ref
 from ili2py.writers.py.constraints import (
     ActualArgument,
@@ -985,8 +988,12 @@ class Class(Base):
         point_like_attributes = []
         line_like_attributes = []
         polygon_like_attributes = []
-        if index.class_class_attribute.get(tid):
-            for imd_attr_or_param_oid in index.class_class_attribute[tid]:
+        # a view has only its transferred attributes, see `Index.class_view_attribute`
+        attribute_oids = index.class_class_attribute.get(tid) or (
+            index.class_view_attribute.get(tid, [])
+        )
+        if attribute_oids:
+            for imd_attr_or_param_oid in attribute_oids:
                 attribute = Attribute.from_imd(
                     index.index[imd_attr_or_param_oid], imd_model_data, index
                 )
@@ -1469,8 +1476,8 @@ class Basket:
         xtf24_element_names: dict[str, dict[str, str]] = {}
         for type_oid in index.allowed_in_basket_of_data_unit[tid]:
             type_object = index.index[type_oid]
-            if not isinstance(type_object, ImdClass):
-                # views (of a VIEW TOPIC) are not rendered as classes
+            if not (isinstance(type_object, ImdClass) or index.is_transferable_view(type_oid)):
+                # a transient view of a VIEW TOPIC is not rendered as class
                 continue
             type_tid = mandatory(type_object.tid)
             type_name = mandatory(type_object.name)
@@ -1780,9 +1787,14 @@ class Module(Base):
         tid = mandatory(imd_instance.tid)
         classes = []
         related_class_imports: list[RelatedImport] = []
-        for imd_class in cls.get_element_of_type_from_list(
+        imd_classes = cls.get_element_of_type_from_list(
             ImdClass, imd_model_data.choice, ["Class", "Structure"]
-        ):
+        ) + [
+            imd_view
+            for imd_view in cls.get_element_of_type_from_list(ImdView, imd_model_data.choice)
+            if index.is_transferable_view(mandatory(imd_view.tid))
+        ]
+        for imd_class in imd_classes:
             if imd_class.element_in_package.ref == tid:
                 class_instance = Class.from_imd(imd_class, imd_model_data, index)
                 for attribute in class_instance.attributes:

@@ -182,6 +182,8 @@ class Index:
             tid's to the AttrOrParam which has attr_parent defined.
         class_association_attribute: The key is the tid of Class of Kind Association and value
             is a list of tid's to the AttrOrParam which has attr_parent defined.
+        class_view_attribute: The key is the tid of a View and value is the list of the tids
+            of its attributes which are transferred (`is_view_transfer_attribute`).
         geometric_attributes: The tids of the attributes of a coord or line type.
         geometric_attributes_multi: The ones of them which are MULTI (INTERLIS 2.4), or a BAG
             or LIST of a structure holding a geometry.
@@ -297,6 +299,7 @@ class Index:
 
         self.class_class_attribute: dict = {}
         self.class_association_attribute: dict = {}
+        self.class_view_attribute: dict = {}
 
         self.geometric_attributes: list = []
         self.geometric_attributes_multi: list = []
@@ -1063,6 +1066,10 @@ class Index:
                 if element.attr_parent.ref not in self.class_association_attribute:
                     self.class_association_attribute[element.attr_parent.ref] = []
                 self.class_association_attribute[element.attr_parent.ref].append(element.tid)
+            elif referenced_class.kind == "View" and self.is_view_transfer_attribute(element):
+                if element.attr_parent.ref not in self.class_view_attribute:
+                    self.class_view_attribute[element.attr_parent.ref] = []
+                self.class_view_attribute[element.attr_parent.ref].append(element.tid)
         elif element.param_parent:
             referenced_class = self.index[element.param_parent.ref]
             if referenced_class.kind in ["Class", "Structure"]:
@@ -1073,6 +1080,23 @@ class Index:
                 if element.param_parent.ref not in self.class_association_attribute:
                     self.class_association_attribute[element.param_parent.ref] = []
                 self.class_association_attribute[element.param_parent.ref].append(element.tid)
+
+    def is_view_transfer_attribute(self, element: AttrOrParam) -> bool:
+        """
+        Checks if an attribute of a view is written in the transfer. The alias of a base
+        (`base ~ Model.Topic.Class`, an OBJECT OF type) and TRANSIENT attributes are not,
+        like in ili2c (XSDGenerator.declareViewDef).
+
+        Args:
+            element: The attribute of the view.
+
+        Returns:
+            True if the attribute is transferred with the objects of the view.
+        """
+        if element.transient is True:
+            return False
+        type_reference = getattr(element.type_value, "ref", None)
+        return not isinstance(self.index.get(type_reference), ObjectType)
 
     def handle_class(self, element: Class):
         """
