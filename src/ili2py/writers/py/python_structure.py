@@ -599,24 +599,15 @@ class Attribute(Base):
             return [], []
         choices = []
         imports = []
+        element_names: dict[str, dict[str, str]] = {}
         for tid in concrete:
-            structure = index.index[tid]
             type_reference, type_import = Attribute.decide_type_reference(
                 source_class, tid, index
             )
             if type_import and type_import not in imports:
                 imports.append(type_import)
-            model, _ = Attribute.get_class_location(structure, index)
-            element_names = Basket.xtf24_element_names(mandatory(model.tid), index)
             choices.append(
-                Choice(
-                    type_reference=type_reference,
-                    name=element_names.get(tid, structure.name),
-                    identifier=tid,
-                    model_name=mandatory(model.name),
-                    translations=index.model_translations.get(tid, {}),
-                    tag=tid,
-                )
+                Choice.of_element(index.index[tid], type_reference, index, element_names)
             )
         return choices, imports
 
@@ -655,7 +646,7 @@ class Attribute(Base):
 
     @staticmethod
     def get_class_location(
-        class_definition: ImdClass, index: Index
+        class_definition: ImdClass | ImdView, index: Index
     ) -> tuple[Model, SubModel | None]:
         # classes are always defined in a model or topic
         package = index.index[mandatory_ref(class_definition.element_in_package)]
@@ -1503,6 +1494,43 @@ class Choice:
     # the tag in the INTERLIS 2.3 transfer, the qualified name of the element
     tag: str
 
+    @classmethod
+    def of_element(
+        cls,
+        element: ImdClass | ImdView,
+        type_reference: str,
+        index: Index,
+        element_names: dict[str, dict[str, str]],
+    ) -> "Choice":
+        """
+        The choice of a class, view or structure, named by the element the transfers write
+        for it: in INTERLIS 2.4 the name in its model (`Basket.xtf24_element_names`), in
+        INTERLIS 2.3 its qualified name.
+
+        Args:
+            element: The class, view or structure.
+            type_reference: The name of its python class as the choosing module sees it.
+            index: The index of the IMD.
+            element_names: The INTERLIS 2.4 element names derived so far, key is the tid of
+                the model. A model is derived once, here on the first element of it.
+
+        Returns:
+            The choice.
+        """
+        tid = mandatory(element.tid)
+        model, _ = Attribute.get_class_location(element, index)
+        model_tid = mandatory(model.tid)
+        if model_tid not in element_names:
+            element_names[model_tid] = Basket.xtf24_element_names(model_tid, index)
+        return cls(
+            type_reference=type_reference,
+            name=element_names[model_tid].get(tid, mandatory(element.name)),
+            identifier=tid,
+            model_name=mandatory(model.name),
+            translations=index.model_translations.get(tid, {}),
+            tag=tid,
+        )
+
 
 @dataclass
 class Basket:
@@ -1592,24 +1620,8 @@ class Basket:
                 )
                 if type_reference_imports:
                     related_class_imports.append(type_reference_imports)
-            type_model_object = index.index[type_package_tid]
-            if isinstance(type_model_object, SubModel):
-                type_model_object = index.index[
-                    mandatory_ref(type_model_object.element_in_package)
-                ]
-            if type_model_object.tid not in xtf24_element_names:
-                xtf24_element_names[type_model_object.tid] = Basket.xtf24_element_names(
-                    type_model_object.tid, index
-                )
             choices.append(
-                Choice(
-                    type_reference=type_reference,
-                    name=xtf24_element_names[type_model_object.tid].get(type_tid, type_name),
-                    identifier=type_tid,
-                    model_name=type_model_object.name,
-                    translations=index.model_translations.get(type_tid, {}),
-                    tag=type_tid,
-                )
+                Choice.of_element(type_object, type_reference, index, xtf24_element_names)
             )
         instance = cls(choices=choices, related_class_imports=related_class_imports)
         return instance

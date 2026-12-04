@@ -107,6 +107,19 @@ class TreeLayout:
             return Path(storage_name, *parts, "__init__.py")
         return Path(storage_name, *parts[:-1], f"{parts[-1]}.py")
 
+    def alias_of(self, module_key: str) -> str:
+        """
+        The alias of a module, its path in the library with underscores, e.g.
+        `AdministrativeUnits_V1_CountryNames`. The aliases of its classes start with it.
+
+        Args:
+            module_key: The python path of the module.
+
+        Returns:
+            The alias.
+        """
+        return module_key[len(self.library_name) + 1 :].replace(".", "_")
+
     def names_in(self, module_key: str) -> "ModuleNames":
         """The names of the classes as a module sees them, see `ModuleNames`."""
         return ModuleNames(self, module_key)
@@ -171,7 +184,7 @@ class ModuleNames:
             # the modules of the library itself
             self.require(module_key, top, None)
             return path
-        alias = f"{module_key[len(library_name) + 1 :].replace('.', '_')}_{top}"
+        alias = f"{self.layout.alias_of(module_key)}_{top}"
         self.require(module_key, top, alias)
         return f"{alias}.{rest}" if rest else alias
 
@@ -203,7 +216,7 @@ class ModuleNames:
         path = key[len(module_key) + 1 :]
         if module_key == self.module_key:
             return path
-        alias = module_key[len(self.layout.library_name) + 1 :].replace(".", "_")
+        alias = self.layout.alias_of(module_key)
         if (module_key, alias) not in self.late_imports:
             self.late_imports.append((module_key, alias))
         return f"{alias}.{path}"

@@ -86,8 +86,26 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
         return []
 
     def attribute_types(self, attribute: Attribute) -> list[str]:
-        """The types of the values of an attribute as the rendered code names them."""
+        """
+        The types of the values of an attribute as the rendered code names them, the
+        concrete structures if a structure has extensions.
+        """
+        if attribute.structures:
+            return [item.type_reference for item in attribute.structures]
         return attribute.types
+
+    def value_xml(self, attribute: Attribute) -> tuple[str, str | None, str | None]:
+        """
+        How the value of an attribute is written in the XTF. A structure with extensions is
+        a choice of elements, the element tells the structure. Otherwise the transfer
+        version tells it (`attribute_xml`).
+
+        Returns:
+            The xsdata type, the namespace and the tag (None if xsdata derives them).
+        """
+        if attribute.structures:
+            return "Elements", None, None
+        return self.attribute_xml(attribute)
 
     @staticmethod
     def field_name(attribute: Attribute) -> str:
@@ -458,7 +476,7 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
         """
         The field of an attribute. Its `geometric` metadata tells the compact geometry
         reading which fields to pick up, without it the geometry stays as dataclasses. A
-        structure with extensions is a choice of elements, the element tells the structure.
+        structure with extensions is looked up late (`FieldSpec.late`).
 
         Args:
             attribute: The attribute.
@@ -466,12 +484,9 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
         Returns:
             The field.
         """
-        if attribute.structures:
-            types = " | ".join(item.type_reference for item in attribute.structures)
-            xml_type, namespace, tag = "Elements", None, None
-        else:
-            types = " | ".join(self.attribute_types(attribute))
-            xml_type, namespace, tag = self.attribute_xml(attribute)
+        types = " | ".join(self.attribute_types(attribute))
+        xml_type, namespace, tag = self.value_xml(attribute)
+        choices = [self.choice(item) for item in attribute.structures]
         interlis: dict[str, Any] = {
             "oid": attribute.identifier,
             "meta_attributes": self.meta_attributes(attribute.meta_attributes),
@@ -487,8 +502,8 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
             tag,
             namespace,
             multiple=attribute.is_list_type,
-            choices=[self.choice(item) for item in attribute.structures],
-            late=bool(attribute.structures),
+            choices=choices,
+            late=bool(choices),
             interlis=interlis,
             geometric={
                 "is_geometric": attribute.geometric,
