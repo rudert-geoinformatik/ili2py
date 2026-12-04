@@ -2,6 +2,11 @@ import os
 
 import pytest
 
+from ili2py.interfaces.interlis.interlis_24.ilismeta.ilismeta16_2022_10_10 import (
+    TransferElement,
+    TransferElementTypeTransferClass,
+    TransferElementTypeTransferElement,
+)
 from ili2py.mappers.helpers import Index, TranslatedModel
 from ili2py.readers.interlis_24.ilismeta16.xsdata import Imd16Reader
 
@@ -192,6 +197,60 @@ class TestTransferOrder:
             "Assoc23_V1.Links.Ownership.Owner",
             "Assoc23_V1.Links.Ownership.Building",
             "Assoc23_V1.Links.Ownership.Share",
+        ]
+
+    def test_the_positions_are_numbers(self, resource_path_root):
+        index = read_index(
+            resource_path_root,
+            "models/Laermempfindlichkeitsstufen_V1_2/Laermempfindlichkeitsstufen_V1_2.imd",
+        )
+        positions = index.transfer_order("CoordSys.CoordsysTopic.BidirectGeoCartesian3D")
+        # NewScale is the tenth element, it comes after To2, the second one
+        order = sorted(positions, key=positions.get)
+        assert order[1] == "CoordSys.CoordsysTopic.BidirectGeoCartesian3D.To2"
+        assert order[-1] == "CoordSys.CoordsysTopic.BidirectGeoCartesian3D.NewScale"
+
+    def test_an_element_is_kept_once(self, resource_path_root):
+        # the index has read the IMD already, Ownership knows its three elements
+        index = read_index(resource_path_root, "handwritten/Associations_V1/Assoc23_V1.imd")
+        # now the Owner role comes along a second time, claiming another position,
+        # the index has to recognize it by its tid and not get confused by the new number
+        index.handle_transfer_element(
+            TransferElement(
+                transfer_class=TransferElementTypeTransferClass(
+                    ref="Assoc23_V1.Links.Ownership"
+                ),
+                transfer_element=TransferElementTypeTransferElement(
+                    ref="Assoc23_V1.Links.Ownership.Owner", order_pos="4"
+                ),
+            )
+        )
+        # the first one wins, Owner stays in front and is not listed twice. Without this
+        # the later position would win in transfer_order and Owner would wander behind
+        # Share. On top the positions are numbers and not the text the IMD binding hands over
+        assert index.transfer_class["Assoc23_V1.Links.Ownership"] == [
+            (1, "Assoc23_V1.Links.Ownership.Owner"),
+            (2, "Assoc23_V1.Links.Ownership.Building"),
+            (3, "Assoc23_V1.Links.Ownership.Share"),
+        ]
+
+
+class TestEmbeddedRoles:
+    def test_the_roles_keep_the_transfer_order(self, resource_path_root):
+        # Gebiet is a plain class, but three associations reach into it with a role which
+        # ili2c decided to embed, so the objects of Gebiet carry these references themselves
+        index = read_index(
+            resource_path_root, "models/SZ_Waldreservate_V3/SZ_Waldreservate_V3.imd"
+        )
+        gebiet = "SZ_Waldreservate_V3.Fachdaten.Gebiet"
+        roles = index.association_to_class_ref_attributes[gebiet]
+        # the roles sit behind the attributes at the positions 9, 10 and 11. Sorted as text
+        # 10 and 11 would sneak in before 9 and the XTF would get its elements in an order
+        # the model does not prescribe
+        assert [role_tid for role_tid, _ in roles] == [
+            "SZ_Waldreservate_V3.Fachdaten.MCPFE_Klasse__Gebiet.rMCPFE_Klasse",
+            "SZ_Waldreservate_V3.Fachdaten.Prioritaet__Gebiet.rPrioritaet",
+            "SZ_Waldreservate_V3.Fachdaten.Waldreservat__Gebiet.rWaldreservat",
         ]
 
 
