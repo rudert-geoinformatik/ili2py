@@ -663,20 +663,17 @@ class Attribute(Base):
 
     @staticmethod
     def get_model_name_from_type(type_definition: TypeType, index: Index):
-        if type_definition.element_in_package:
-            package = index.index[mandatory(type_definition.element_in_package.ref)]
-            if isinstance(package, SubModel):
-                package = index.index[mandatory_ref(package.element_in_package)]
-            return package.name
-        else:
-            # a type outside of a package is a local type of an attribute
-            attribute = index.index[mandatory_ref(type_definition.ltparent)]
-            return Attribute.get_model_name_from_attribute(attribute, index)
+        package_ref = Attribute.get_package_ref_from_type(type_definition, index)
+        return Attribute.get_model_name_from_package_ref(package_ref, index)
 
     @staticmethod
     def get_model_name_from_attribute(attribute: AttrOrParam, index: Index) -> str:
-        parent = Attribute.get_referenced_class(attribute, index)
-        package = index.index[mandatory_ref(parent.element_in_package)]
+        package_ref = Attribute.get_package_ref_from_attribute(attribute, index)
+        return Attribute.get_model_name_from_package_ref(package_ref, index)
+
+    @staticmethod
+    def get_model_name_from_package_ref(package_ref: str, index: Index) -> str:
+        package = index.index[package_ref]
         if isinstance(package, SubModel):
             package = index.index[mandatory_ref(package.element_in_package)]
         return package.name
@@ -690,6 +687,10 @@ class Attribute(Base):
         if type_definition.element_in_package:
             return mandatory_ref(type_definition.element_in_package)
         attribute = index.index[mandatory_ref(type_definition.ltparent)]
+        return Attribute.get_package_ref_from_attribute(attribute, index)
+
+    @staticmethod
+    def get_package_ref_from_attribute(attribute: AttrOrParam, index: Index) -> str:
         parent = Attribute.get_referenced_class(attribute, index)
         return mandatory_ref(parent.element_in_package)
 
