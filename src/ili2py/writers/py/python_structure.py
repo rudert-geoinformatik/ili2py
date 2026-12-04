@@ -663,23 +663,36 @@ class Attribute(Base):
 
     @staticmethod
     def get_model_name_from_type(type_definition: TypeType, index: Index):
-        if type_definition.element_in_package:
-            package = index.index[mandatory(type_definition.element_in_package.ref)]
-            if isinstance(package, SubModel):
-                package = index.index[mandatory_ref(package.element_in_package)]
-            return package.name
-        else:
-            # a type outside of a package is a local type of an attribute
-            attribute = index.index[mandatory_ref(type_definition.ltparent)]
-            return Attribute.get_model_name_from_attribute(attribute, index)
+        package_ref = Attribute.get_package_ref_from_type(type_definition, index)
+        return Attribute.get_model_name_from_package_ref(package_ref, index)
 
     @staticmethod
     def get_model_name_from_attribute(attribute: AttrOrParam, index: Index) -> str:
-        parent = Attribute.get_referenced_class(attribute, index)
-        package = index.index[mandatory_ref(parent.element_in_package)]
+        package_ref = Attribute.get_package_ref_from_attribute(attribute, index)
+        return Attribute.get_model_name_from_package_ref(package_ref, index)
+
+    @staticmethod
+    def get_model_name_from_package_ref(package_ref: str, index: Index) -> str:
+        package = index.index[package_ref]
         if isinstance(package, SubModel):
             package = index.index[mandatory_ref(package.element_in_package)]
         return package.name
+
+    @staticmethod
+    def get_package_ref_from_type(type_definition: TypeType, index: Index) -> str:
+        """
+        The tid of the package a type is defined in: for a local type of an attribute, which
+        has no ElementInPackage, the package of the class of the attribute.
+        """
+        if type_definition.element_in_package:
+            return mandatory_ref(type_definition.element_in_package)
+        attribute = index.index[mandatory_ref(type_definition.ltparent)]
+        return Attribute.get_package_ref_from_attribute(attribute, index)
+
+    @staticmethod
+    def get_package_ref_from_attribute(attribute: AttrOrParam, index: Index) -> str:
+        parent = Attribute.get_referenced_class(attribute, index)
+        return mandatory_ref(parent.element_in_package)
 
     @staticmethod
     def get_last_super_model_name_from_attribute(attribute: AttrOrParam, index: Index) -> str:
@@ -1609,15 +1622,12 @@ class LineType(Base):
         if imd_line_type.coord_type:
             coord_type = index.index[imd_line_type.coord_type.ref]
             attribute_doc = cls.doc_string(coord_type.documentation)
-            if imd_line_type.element_in_package:
-                if imd_line_type.element_in_package.ref == coord_type.element_in_package.ref:
-                    # line_type and coordtype_reference in the same package
-                    type_name = coord_type.name.split(".")[-1]
-                else:
-                    # line_type and coordtype_reference NOT in the same package
-                    type_name = imd_line_type.coord_type.ref
+            # a line type declared inline is in the package of its attribute, there the
+            # coord type is seen by its name if it is of the same package
+            package = Attribute.get_package_ref_from_type(imd_line_type, index)
+            if package == Attribute.get_package_ref_from_type(coord_type, index):
+                type_name = coord_type.name.split(".")[-1]
             else:
-                # line_type and coordtype_reference NOT in the same package
                 type_name = imd_line_type.coord_type.ref
             meta_attributes = cls.assemble_meta_attributes(index, coord_type.tid)
         else:

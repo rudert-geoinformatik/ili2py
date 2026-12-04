@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ili:transfer xmlns:ili="http://www.interlis.ch/xtf/2.4/INTERLIS" xmlns:geom="http://www.interlis.ch/geometry/1.0" xmlns:StructureLine24_V1="http://www.interlis.ch/xtf/2.4/StructureLine24_V1">
+	<ili:headersection>
+		<ili:models>
+			<ili:model>StructureLine24_V1</ili:model>
+		</ili:models>
+		<ili:sender>ili2py</ili:sender>
+	</ili:headersection>
+	<ili:datasection>
+		<StructureLine24_V1:Data ili:bid="bid1">
+			<StructureLine24_V1:Object ili:tid="oid1">
+				<StructureLine24_V1:Line>
+					<StructureLine24_V1:Line>
+						<StructureLine24_V1:Geometry>
+							<geom:polyline>
+								<geom:coord><geom:c1>2600000.000</geom:c1><geom:c2>1200000.000</geom:c2></geom:coord>
+								<geom:coord><geom:c1>2600010.000</geom:c1><geom:c2>1200010.000</geom:c2></geom:coord>
+							</geom:polyline>
+						</StructureLine24_V1:Geometry>
+					</StructureLine24_V1:Line>
+				</StructureLine24_V1:Line>
+				<StructureLine24_V1:Geometry>
+					<geom:polyline>
+						<geom:coord><geom:c1>2600000.000</geom:c1><geom:c2>1200000.000</geom:c2></geom:coord>
+						<geom:coord><geom:c1>2600020.000</geom:c1><geom:c2>1200000.000</geom:c2></geom:coord>
+					</geom:polyline>
+				</StructureLine24_V1:Geometry>
+			</StructureLine24_V1:Object>
+		</StructureLine24_V1:Data>
+	</ili:datasection>
+</ili:transfer>

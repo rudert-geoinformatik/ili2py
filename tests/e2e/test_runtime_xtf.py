@@ -55,6 +55,7 @@ class TestRuntimeXtf:
             "handwritten/Associations_V1/Assoc24_V1.imd",
             "handwritten/EnumExtension_V1/Colour24_V1.imd",
             "handwritten/Views_V1/Views24_V1.imd",
+            "handwritten/StructureLine_V1/StructureLine24_V1.imd",
         ],
     )
     def test_runtime_writes_what_rendered_writes(

@@ -23,7 +23,8 @@ class TestWritePython:
             "models/SZ_Waldreservate_V3/SZ_Waldreservate_V3.imd",
             "models/modelbaker/hasarcs.imd",
             "models/refhb24/AbstractSymbology.imd",
-            # the small models of ili2py: blackboxes, rings, associations, enumerations, views
+            # the small models of ili2py: blackboxes, rings, associations, enumerations, views,
+            # a line type inline in a structure
             "handwritten/Blackbox_V1/Blackbox23_V1.imd",
             "handwritten/Blackbox_V1/Blackbox24_V1.imd",
             "handwritten/Ring23_V1/Ring23_V1.imd",
@@ -32,6 +33,7 @@ class TestWritePython:
             "handwritten/EnumExtension_V1/Colour24_V1.imd",
             "handwritten/Views_V1/Views23_V1.imd",
             "handwritten/Views_V1/Views24_V1.imd",
+            "handwritten/StructureLine_V1/StructureLine24_V1.imd",
             # all other models, `make test-slow`
             pytest.param(
                 "models/Planerischer_Gewaesserschutz_V1_2/PlanerischerGewaesserschutz_V1_2.imd",
@@ -264,12 +266,13 @@ class TestWritePython:
         [
             # the small models of ili2py, their type hints resolve: an embedded association
             # as type of its role, an enumeration next to its ALL OF tree, the views of a
-            # VIEW TOPIC in its basket
+            # VIEW TOPIC in its basket, the coord type of a line type inline in a structure
             "handwritten/Associations_V1/Assoc23_V1.imd",
             "handwritten/Associations_V1/Assoc24_V1.imd",
             "handwritten/EnumExtension_V1/Colour24_V1.imd",
             "handwritten/Views_V1/Views23_V1.imd",
             "handwritten/Views_V1/Views24_V1.imd",
+            "handwritten/StructureLine_V1/StructureLine24_V1.imd",
             # baskets of VIEW TOPICs list their views, the transferable ones are rendered as
             # classes (NameError when they were not)
             pytest.param(

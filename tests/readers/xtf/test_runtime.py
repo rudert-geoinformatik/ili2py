@@ -1,6 +1,7 @@
 import io
 import sys
 from collections.abc import Iterator
+from dataclasses import fields
 from enum import Enum
 from pathlib import Path
 
@@ -139,6 +140,20 @@ class TestRuntimeLibrary:
         )
         assert isinstance(punkt, CoordAccess)
         assert punkt.coordinates == (2690000.0, 1210000.0)
+
+    def test_a_line_type_inline_in_a_structure_of_the_model_builds(self, resource_path_root):
+        # the vertices of its segment are of a coord type of the model too, which the module
+        # of the model knows by its name only
+        imd = Path(resource_path_root) / "handwritten/StructureLine_V1/StructureLine24_V1.imd"
+        with RuntimeLibrary.from_imd(imd, "structure_line") as library:
+            segment = library.classes[
+                "structure_line.StructureLine24_V1.Line.LineGeometryLineType.Segment"
+            ]
+            (vertices,) = fields(segment)
+            assert (
+                vertices.metadata["choices"][0]["type"]
+                is library.classes["structure_line.StructureLine24_V1.Coord2Type"]
+            )
 
 
 class TestGeometricMetadata:
