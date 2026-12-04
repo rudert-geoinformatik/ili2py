@@ -7,7 +7,7 @@
   xmlns:ili2c="http://www.interlis.ch/ili2c"
   elementFormDefault="qualified" attributeFormDefault="qualified">
 <xsd:annotation>
-  <xsd:appinfo source="http://www.interlis.ch/ili2c/ili2cversion">5.4.0-SNAPSHOT-570e4c9a1bbddae765a9715395b9a0a59f8e397e</xsd:appinfo>
+  <xsd:appinfo source="http://www.interlis.ch/ili2c/ili2cversion">5.6.9-bf16026e83f2377153b2e818a4f3838f0a423722</xsd:appinfo>
   <xsd:appinfo source="http://www.interlis.ch/ili2c">
     <ili2c:model>IlisMeta16</ili2c:model>
     <ili2c:modelVersion>2022-10-10</ili2c:modelVersion>
