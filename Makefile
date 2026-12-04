@@ -14,6 +14,12 @@ PACKAGE = ili2py
 
 TEST_MODEL_TARGETS = $(patsubst %.ili,%.imd,$(shell find tests/data/models tests/data/handwritten -type f -name "*.ili"))
 
+# IlisMeta16 2022-10-10 compiled by ili2c, oracle of the metamodel (tests/data/ilismeta16/README.md)
+ILISMETA16_DIR = tests/data/ilismeta16
+ILISMETA16_ILI = $(ILISMETA16_DIR)/IlisMeta16.ili
+ILISMETA16_IMD = $(ILISMETA16_DIR)/IlisMeta16.imd
+ILISMETA16_XSD = $(ILISMETA16_DIR)/IlisMeta16.xsd
+
 # ili2c (IMD generation, tests/data/Makefile)
 ILI2C_VERSION ?= 5.6.9
 ILI2C_URL ?= https://downloads.interlis.ch/ili2c/ili2c-$(ILI2C_VERSION).zip
@@ -104,6 +110,12 @@ $(ILIVALIDATOR_JAR): $(ILIVALIDATOR_ZIP)
 
 $(TEST_MODEL_TARGETS): %.imd: %.ili | ili2c
 	$(ILI2C_EXECUTABLE) -oIMD16 --out "$@" "$<"
+
+$(ILISMETA16_IMD): $(ILISMETA16_ILI) | ili2c
+	$(ILI2C_EXECUTABLE) -oIMD16 --out "$@" "$<"
+
+$(ILISMETA16_XSD): $(ILISMETA16_ILI) | ili2c
+	$(ILI2C_EXECUTABLE) -oXSD --out "$(dir $@)" "$<"
 
 .PHONY: ilivalidator
 ilivalidator: $(ILIVALIDATOR_JAR)
@@ -215,3 +227,9 @@ clean-all-test-imd:
 
 .PHONY: recreate-test-imd
 recreate-test-imd: clean-all-test-imd $(TEST_MODEL_TARGETS)
+
+# not part of test-imd: the oracle changes only on purpose (new ili2c version)
+.PHONY: recreate-ilismeta16
+recreate-ilismeta16:
+	rm -f $(ILISMETA16_IMD) $(ILISMETA16_XSD)
+	$(MAKE) $(ILISMETA16_IMD) $(ILISMETA16_XSD)
