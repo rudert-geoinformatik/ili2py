@@ -235,6 +235,8 @@ class Attribute(Base):
     namespace_package: str | None = field(default=None)
     kind: str | None = field(default=None)
     is_oid_type: bool = field(default=False)
+    # the concrete structures a value of a structure attribute may be, see `structure_choices`
+    structures: list["Choice"] = field(default_factory=list)
 
     def default_tag(self) -> str:
         """
@@ -496,6 +498,7 @@ class Attribute(Base):
         ]:
             multi_value_base_type = index.index[referenced_type.base_type.ref]
             imports = []
+            structures: list[Choice] = []
             if referenced_type.name == "MVT":
                 multi_value_base_type_name, is_oid = Attribute.handle_type_trail(
                     multi_value_base_type, index
@@ -525,6 +528,10 @@ class Attribute(Base):
                 type_restrictions = {"type_related_type": True}
                 model_name = Attribute.get_model_name_from_type(multi_value_base_type, index)
                 list_type = Attribute.decide_list_type(referenced_type)
+                structures, structure_imports = Attribute.structure_choices(
+                    referenced_class, mandatory(multi_value_base_type.tid), index
+                )
+                imports += [item for item in structure_imports if item not in imports]
             local_type = Class(
                 name=f"{referenced_class.name}{attr_or_param.name}Struct",
                 identifier=referenced_type.tid,
@@ -549,6 +556,7 @@ class Attribute(Base):
                         namespace_package=model_name,
                         kind=referenced_type.name,
                         translations={},
+                        structures=structures,
                     )
                 ],
                 abstract=False,
@@ -559,6 +567,58 @@ class Attribute(Base):
         else:
             final_type_name = resolved_type_name
         return final_type_name, local_type
+
+    @staticmethod
+    def structure_choices(
+        source_class: ImdClass, structure_tid: str, index: Index
+    ) -> tuple[list["Choice"], list[RelatedImport]]:
+        """
+        The concrete structures a value of a structure attribute may be: the declared one and
+        all extending it (refman 2.4, 3.6.4), abstract ones left out. The element of a value
+        is the concrete structure (refman 2.3, 3.3.11.12; refman 2.4, 4.3.11.12), so each one
+        is a choice of its own. Which ones the context of the attribute allows (structures of
+        other topics only if listed explicitly) is not checked, the reader takes all the IMD
+        knows.
+
+        Args:
+            source_class: The class of the attribute, the type references are seen from it.
+            structure_tid: The tid of the declared structure.
+            index: The index of the IMD.
+
+        Returns:
+            The choices and the imports they need. No choices if the declared structure is the
+            only one, its element is the one of the attribute then.
+        """
+        candidates = [structure_tid] + index.type_sub_classes.get(structure_tid, [])
+        concrete = [
+            tid
+            for position, tid in enumerate(candidates)
+            if tid not in candidates[:position] and not index.index[tid].abstract
+        ]
+        if concrete == [structure_tid]:
+            return [], []
+        choices = []
+        imports = []
+        for tid in concrete:
+            structure = index.index[tid]
+            type_reference, type_import = Attribute.decide_type_reference(
+                source_class, tid, index
+            )
+            if type_import and type_import not in imports:
+                imports.append(type_import)
+            model, _ = Attribute.get_class_location(structure, index)
+            element_names = Basket.xtf24_element_names(mandatory(model.tid), index)
+            choices.append(
+                Choice(
+                    type_reference=type_reference,
+                    name=element_names.get(tid, structure.name),
+                    identifier=tid,
+                    model_name=mandatory(model.name),
+                    translations=index.model_translations.get(tid, {}),
+                    tag=tid,
+                )
+            )
+        return choices, imports
 
     @staticmethod
     def decide_list_type(imd_type_object: MultiValueType):

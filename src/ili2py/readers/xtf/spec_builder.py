@@ -16,7 +16,7 @@ from abc import abstractmethod
 from ili2py.readers.xtf.spec_base import Place, Scope
 from ili2py.readers.xtf.spec_definitions import DefinitionSpecBuilder
 from ili2py.readers.xtf.specs import ChoiceSpec, ClassSpec, FieldSpec, PropertySpec
-from ili2py.writers.py.python_structure import Choice, Module
+from ili2py.writers.py.python_structure import Module
 
 
 class SpecBuilder(DefinitionSpecBuilder):
@@ -81,10 +81,6 @@ class SpecBuilder(DefinitionSpecBuilder):
         return list(self.specs.values())
 
     # where the XTF of the transfer versions differs
-
-    @abstractmethod
-    def choice(self, item: Choice) -> ChoiceSpec:
-        """The choice of a basket element or of a basket in the data section."""
 
     @abstractmethod
     def reference_classes(self, place: Place) -> None:

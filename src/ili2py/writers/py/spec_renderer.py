@@ -156,6 +156,7 @@ class SpecRenderer:
         "Any": "typing",
         "Union": "typing",
         "Tuple": "typing",
+        "Type": "typing",
     }
 
     def __init__(
@@ -232,7 +233,10 @@ class SpecRenderer:
         ]
         imports = self.python_imports("\n".join(classes)) + names.import_lines()
         return self.environment.get_template("module.jinja2").render(
-            module=module, imports=imports, classes=classes
+            module=module,
+            imports=imports,
+            classes=classes,
+            late_imports=names.late_import_lines(),
         )
 
     def render_convertable_types(self) -> str:
@@ -326,7 +330,8 @@ class SpecRenderer:
     ) -> tuple[FieldSpec, str, dict[str, Any]]:
         """
         A field with its annotation and metadata as the module writes them. The class body
-        evaluates them, so a nested class is named by its name.
+        evaluates them, so a nested class is named by its name. The classes of a field looked
+        up late are forward references, xsdata evaluates them in the namespace of the module.
 
         Args:
             field_spec: The spec of the field.
@@ -336,6 +341,12 @@ class SpecRenderer:
         Returns:
             The spec, the annotation and the metadata of the field.
         """
+        if field_spec.late:
+            # a forward reference as xsdata writes it
+            metadata = field_spec.metadata(
+                lambda expression: Code(f'Type["{names.fill_late(expression)}"]')
+            )
+            return field_spec, names.fill_late(field_spec.annotation), metadata
         metadata = field_spec.metadata(
             lambda expression: Code(names.fill(expression, spec.key))
         )

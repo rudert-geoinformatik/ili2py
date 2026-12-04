@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ili:transfer xmlns:ili="http://www.interlis.ch/xtf/2.4/INTERLIS" xmlns:StructureExtension24_V1="http://www.interlis.ch/xtf/2.4/StructureExtension24_V1">
+	<ili:headersection>
+		<ili:models>
+			<ili:model>StructureExtension24_V1</ili:model>
+		</ili:models>
+		<ili:sender>ili2py</ili:sender>
+	</ili:headersection>
+	<ili:datasection>
+		<StructureExtension24_V1:Data ili:bid="bid1">
+			<StructureExtension24_V1:Person ili:tid="oid1">
+				<StructureExtension24_V1:Home>
+					<StructureExtension24_V1:ForeignAddress>
+						<StructureExtension24_V1:Street>Rue de Rivoli</StructureExtension24_V1:Street>
+						<StructureExtension24_V1:Zip>7501</StructureExtension24_V1:Zip>
+						<StructureExtension24_V1:Country>FR</StructureExtension24_V1:Country>
+					</StructureExtension24_V1:ForeignAddress>
+				</StructureExtension24_V1:Home>
+				<StructureExtension24_V1:Addresses>
+					<StructureExtension24_V1:PostalAddress>
+						<StructureExtension24_V1:Street>Bahnhofstrasse</StructureExtension24_V1:Street>
+						<StructureExtension24_V1:Zip>8001</StructureExtension24_V1:Zip>
+					</StructureExtension24_V1:PostalAddress>
+				</StructureExtension24_V1:Addresses>
+				<StructureExtension24_V1:Addresses>
+					<StructureExtension24_V1:ForeignAddress>
+						<StructureExtension24_V1:Street>Unter den Linden</StructureExtension24_V1:Street>
+						<StructureExtension24_V1:Zip>1011</StructureExtension24_V1:Zip>
+						<StructureExtension24_V1:Country>DE</StructureExtension24_V1:Country>
+					</StructureExtension24_V1:ForeignAddress>
+				</StructureExtension24_V1:Addresses>
+			</StructureExtension24_V1:Person>
+			<StructureExtension24_V1:Person ili:tid="oid2">
+				<StructureExtension24_V1:Home>
+					<StructureExtension24_V1:PostalAddress>
+						<StructureExtension24_V1:Street>Marktgasse</StructureExtension24_V1:Street>
+						<StructureExtension24_V1:Zip>3011</StructureExtension24_V1:Zip>
+					</StructureExtension24_V1:PostalAddress>
+				</StructureExtension24_V1:Home>
+			</StructureExtension24_V1:Person>
+		</StructureExtension24_V1:Data>
+	</ili:datasection>
+</ili:transfer>

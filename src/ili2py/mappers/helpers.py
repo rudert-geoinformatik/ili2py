@@ -425,8 +425,7 @@ class Index:
 
     def _follow_super_ref(self, element: ExtendableMetype, super_references_list: list):
         """
-        Walks the Super chain of an element up, collects the tids it extends and registers the
-        element as sub class at each of them (`type_sub_classes`).
+        Walks the Super chain of an element up and collects the tids it extends.
 
         Args:
             element: The extending element.
@@ -434,9 +433,6 @@ class Index:
         """
         if element.super is not None:
             reference = mandatory(element.super.ref)
-            if reference not in self.type_sub_classes:
-                self.type_sub_classes[reference] = []
-            self.type_sub_classes[reference].append(mandatory(element.tid))
             if reference not in super_references_list:
                 super_references_list.append(reference)
             self._follow_super_ref(self.index[reference], super_references_list)
@@ -444,7 +440,8 @@ class Index:
     def handle_types(self, element: Any):
         """
         Sorts an element into `types_bucket` (and `types_kind_bucket`) and, if it extends
-        another one, keeps its super types (`type_super_classes`).
+        another one, keeps its super types (`type_super_classes`) and registers it as sub
+        class at each of them (`type_sub_classes`).
 
         Args:
             element: An element of the IMD.
@@ -463,6 +460,8 @@ class Index:
             if element.tid not in self.type_super_classes:
                 self.type_super_classes[element.tid] = []
             self.type_super_classes[element.tid] += super_references_list
+            for reference in super_references_list:
+                self.type_sub_classes.setdefault(reference, []).append(element.tid)
 
     def resolve_references(self, element: Any):
         """

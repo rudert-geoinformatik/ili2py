@@ -1,0 +1,31 @@
+INTERLIS 2.3;
+
+!! A structure attribute holds every extension of its structure: the tag of the value is the
+!! qualified name of the concrete structure.
+MODEL StructureExtension23_V1 (en) AT "https://ili2py.test" VERSION "2026-12-04" =
+
+  STRUCTURE Address (ABSTRACT) =
+    Street : TEXT*60;
+  END Address;
+
+  STRUCTURE PostalAddress EXTENDS Address =
+    Zip : 1000 .. 9999;
+  END PostalAddress;
+
+  TOPIC Data =
+
+    !! an extension in the topic, of a structure of the model
+    STRUCTURE ForeignAddress EXTENDS PostalAddress =
+      Country : TEXT*2;
+    END ForeignAddress;
+
+    CLASS Person =
+      !! the declared structure or its extension
+      Home : PostalAddress;
+      !! the abstract structure only by its extensions
+      Addresses : BAG {0..*} OF Address;
+    END Person;
+
+  END Data;
+
+END StructureExtension23_V1.
