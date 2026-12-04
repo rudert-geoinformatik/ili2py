@@ -10,8 +10,8 @@ from typing import Any
 
 from ili2py.readers.xtf.spec_base import Place
 from ili2py.readers.xtf.spec_geometry import GeometrySpecBuilder
-from ili2py.readers.xtf.specs import ClassSpec, FieldSpec, MemberSpec, PropertySpec
-from ili2py.writers.py.python_structure import Attribute, Class, Enumeration, Module
+from ili2py.readers.xtf.specs import ChoiceSpec, ClassSpec, FieldSpec, MemberSpec, PropertySpec
+from ili2py.writers.py.python_structure import Attribute, Choice, Class, Enumeration, Module
 
 
 class DefinitionSpecBuilder(GeometrySpecBuilder):
@@ -43,6 +43,13 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
     CONSTRAINT_KINDS = ["existence", "set", "simple", "unique"]
 
     # where the XTF of the transfer versions differs
+
+    @abstractmethod
+    def choice(self, item: Choice) -> ChoiceSpec:
+        """
+        The choice of a basket element, of a basket in the data section or of a structure in
+        a structure attribute.
+        """
 
     @abstractmethod
     def member_value(self, enumeration: Enumeration, value: str) -> str:
@@ -79,8 +86,26 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
         return []
 
     def attribute_types(self, attribute: Attribute) -> list[str]:
-        """The types of the values of an attribute as the rendered code names them."""
+        """
+        The types of the values of an attribute as the rendered code names them, the
+        concrete structures if a structure has extensions.
+        """
+        if attribute.structures:
+            return [item.type_reference for item in attribute.structures]
         return attribute.types
+
+    def value_xml(self, attribute: Attribute) -> tuple[str, str | None, str | None]:
+        """
+        How the value of an attribute is written in the XTF. A structure with extensions is
+        a choice of elements, the element tells the structure. Otherwise the transfer
+        version tells it (`attribute_xml`).
+
+        Returns:
+            The xsdata type, the namespace and the tag (None if xsdata derives them).
+        """
+        if attribute.structures:
+            return "Elements", None, None
+        return self.attribute_xml(attribute)
 
     @staticmethod
     def field_name(attribute: Attribute) -> str:
@@ -450,7 +475,8 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
     def attribute_field(self, attribute: Attribute) -> FieldSpec:
         """
         The field of an attribute. Its `geometric` metadata tells the compact geometry
-        reading which fields to pick up, without it the geometry stays as dataclasses.
+        reading which fields to pick up, without it the geometry stays as dataclasses. A
+        structure with extensions is looked up late (`FieldSpec.late`).
 
         Args:
             attribute: The attribute.
@@ -459,7 +485,8 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
             The field.
         """
         types = " | ".join(self.attribute_types(attribute))
-        xml_type, namespace, tag = self.attribute_xml(attribute)
+        xml_type, namespace, tag = self.value_xml(attribute)
+        choices = [self.choice(item) for item in attribute.structures]
         interlis: dict[str, Any] = {
             "oid": attribute.identifier,
             "meta_attributes": self.meta_attributes(attribute.meta_attributes),
@@ -475,6 +502,8 @@ class DefinitionSpecBuilder(GeometrySpecBuilder):
             tag,
             namespace,
             multiple=attribute.is_list_type,
+            choices=choices,
+            late=bool(choices),
             interlis=interlis,
             geometric={
                 "is_geometric": attribute.geometric,

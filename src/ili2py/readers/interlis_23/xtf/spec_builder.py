@@ -214,7 +214,7 @@ class Ili23SpecBuilder(SpecBuilder):
 
     def attribute_types(self, attribute: Attribute) -> list[str]:
         # 2.3 encodes the value of an OID type as <attr OID="..."/>
-        return ["Oid"] if attribute.is_oid_type else attribute.types
+        return ["Oid"] if attribute.is_oid_type else super().attribute_types(attribute)
 
     def attribute_xml(self, attribute: Attribute) -> tuple[str, str, str | None]:
         # the tag is written when the python name differs, a keyword or a translated model

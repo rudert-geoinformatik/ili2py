@@ -16,4 +16,13 @@
 
 {{ class_source }}
 {%- endfor %}
+{%- if late_imports %}
+
+
+# isort: off
+{%- for line in late_imports %}
+{{ line }}
+{%- endfor %}
+# isort: on
+{%- endif %}
 

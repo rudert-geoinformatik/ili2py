@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TRANSFER xmlns="http://www.interlis.ch/INTERLIS2.3">
+<HEADERSECTION SENDER="ili2py" VERSION="2.3"><MODELS><MODEL NAME="StructureExtension23_V1" VERSION="2026-12-04" URI="https://ili2py.test"/></MODELS></HEADERSECTION>
+<DATASECTION>
+<StructureExtension23_V1.Data BID="bid1">
+<StructureExtension23_V1.Data.Person TID="oid1"><Home><StructureExtension23_V1.Data.ForeignAddress><Street>Rue de Rivoli</Street><Zip>7501</Zip><Country>FR</Country></StructureExtension23_V1.Data.ForeignAddress></Home><Addresses><StructureExtension23_V1.PostalAddress><Street>Bahnhofstrasse</Street><Zip>8001</Zip></StructureExtension23_V1.PostalAddress><StructureExtension23_V1.Data.ForeignAddress><Street>Unter den Linden</Street><Zip>1011</Zip><Country>DE</Country></StructureExtension23_V1.Data.ForeignAddress></Addresses></StructureExtension23_V1.Data.Person>
+<StructureExtension23_V1.Data.Person TID="oid2"><Home><StructureExtension23_V1.PostalAddress><Street>Marktgasse</Street><Zip>3011</Zip></StructureExtension23_V1.PostalAddress></Home></StructureExtension23_V1.Data.Person>
+</StructureExtension23_V1.Data>
+</DATASECTION>
+</TRANSFER>

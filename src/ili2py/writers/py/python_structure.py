@@ -235,6 +235,8 @@ class Attribute(Base):
     namespace_package: str | None = field(default=None)
     kind: str | None = field(default=None)
     is_oid_type: bool = field(default=False)
+    # the concrete structures a value of a structure attribute may be, see `structure_choices`
+    structures: list["Choice"] = field(default_factory=list)
 
     def default_tag(self) -> str:
         """
@@ -496,6 +498,7 @@ class Attribute(Base):
         ]:
             multi_value_base_type = index.index[referenced_type.base_type.ref]
             imports = []
+            structures: list[Choice] = []
             if referenced_type.name == "MVT":
                 multi_value_base_type_name, is_oid = Attribute.handle_type_trail(
                     multi_value_base_type, index
@@ -525,6 +528,10 @@ class Attribute(Base):
                 type_restrictions = {"type_related_type": True}
                 model_name = Attribute.get_model_name_from_type(multi_value_base_type, index)
                 list_type = Attribute.decide_list_type(referenced_type)
+                structures, structure_imports = Attribute.structure_choices(
+                    referenced_class, mandatory(multi_value_base_type.tid), index
+                )
+                imports += [item for item in structure_imports if item not in imports]
             local_type = Class(
                 name=f"{referenced_class.name}{attr_or_param.name}Struct",
                 identifier=referenced_type.tid,
@@ -549,6 +556,7 @@ class Attribute(Base):
                         namespace_package=model_name,
                         kind=referenced_type.name,
                         translations={},
+                        structures=structures,
                     )
                 ],
                 abstract=False,
@@ -559,6 +567,49 @@ class Attribute(Base):
         else:
             final_type_name = resolved_type_name
         return final_type_name, local_type
+
+    @staticmethod
+    def structure_choices(
+        source_class: ImdClass, structure_tid: str, index: Index
+    ) -> tuple[list["Choice"], list[RelatedImport]]:
+        """
+        The concrete structures a value of a structure attribute may be: the declared one and
+        all extending it (refman 2.4, 3.6.4), abstract ones left out. The element of a value
+        is the concrete structure (refman 2.3, 3.3.11.12; refman 2.4, 4.3.11.12), so each one
+        is a choice of its own. Which ones the context of the attribute allows (structures of
+        other topics only if listed explicitly) is not checked, the reader takes all the IMD
+        knows.
+
+        Args:
+            source_class: The class of the attribute, the type references are seen from it.
+            structure_tid: The tid of the declared structure.
+            index: The index of the IMD.
+
+        Returns:
+            The choices and the imports they need. No choices if the declared structure is the
+            only one, its element is the one of the attribute then.
+        """
+        candidates = [structure_tid] + index.type_sub_classes.get(structure_tid, [])
+        concrete = [
+            tid
+            for position, tid in enumerate(candidates)
+            if tid not in candidates[:position] and not index.index[tid].abstract
+        ]
+        if concrete == [structure_tid]:
+            return [], []
+        choices = []
+        imports = []
+        element_names: dict[str, dict[str, str]] = {}
+        for tid in concrete:
+            type_reference, type_import = Attribute.decide_type_reference(
+                source_class, tid, index
+            )
+            if type_import and type_import not in imports:
+                imports.append(type_import)
+            choices.append(
+                Choice.of_element(index.index[tid], type_reference, index, element_names)
+            )
+        return choices, imports
 
     @staticmethod
     def decide_list_type(imd_type_object: MultiValueType):
@@ -595,7 +646,7 @@ class Attribute(Base):
 
     @staticmethod
     def get_class_location(
-        class_definition: ImdClass, index: Index
+        class_definition: ImdClass | ImdView, index: Index
     ) -> tuple[Model, SubModel | None]:
         # classes are always defined in a model or topic
         package = index.index[mandatory_ref(class_definition.element_in_package)]
@@ -1443,6 +1494,43 @@ class Choice:
     # the tag in the INTERLIS 2.3 transfer, the qualified name of the element
     tag: str
 
+    @classmethod
+    def of_element(
+        cls,
+        element: ImdClass | ImdView,
+        type_reference: str,
+        index: Index,
+        element_names: dict[str, dict[str, str]],
+    ) -> "Choice":
+        """
+        The choice of a class, view or structure, named by the element the transfers write
+        for it: in INTERLIS 2.4 the name in its model (`Basket.xtf24_element_names`), in
+        INTERLIS 2.3 its qualified name.
+
+        Args:
+            element: The class, view or structure.
+            type_reference: The name of its python class as the choosing module sees it.
+            index: The index of the IMD.
+            element_names: The INTERLIS 2.4 element names derived so far, key is the tid of
+                the model. A model is derived once, here on the first element of it.
+
+        Returns:
+            The choice.
+        """
+        tid = mandatory(element.tid)
+        model, _ = Attribute.get_class_location(element, index)
+        model_tid = mandatory(model.tid)
+        if model_tid not in element_names:
+            element_names[model_tid] = Basket.xtf24_element_names(model_tid, index)
+        return cls(
+            type_reference=type_reference,
+            name=element_names[model_tid].get(tid, mandatory(element.name)),
+            identifier=tid,
+            model_name=mandatory(model.name),
+            translations=index.model_translations.get(tid, {}),
+            tag=tid,
+        )
+
 
 @dataclass
 class Basket:
@@ -1532,24 +1620,8 @@ class Basket:
                 )
                 if type_reference_imports:
                     related_class_imports.append(type_reference_imports)
-            type_model_object = index.index[type_package_tid]
-            if isinstance(type_model_object, SubModel):
-                type_model_object = index.index[
-                    mandatory_ref(type_model_object.element_in_package)
-                ]
-            if type_model_object.tid not in xtf24_element_names:
-                xtf24_element_names[type_model_object.tid] = Basket.xtf24_element_names(
-                    type_model_object.tid, index
-                )
             choices.append(
-                Choice(
-                    type_reference=type_reference,
-                    name=xtf24_element_names[type_model_object.tid].get(type_tid, type_name),
-                    identifier=type_tid,
-                    model_name=type_model_object.name,
-                    translations=index.model_translations.get(type_tid, {}),
-                    tag=type_tid,
-                )
+                Choice.of_element(type_object, type_reference, index, xtf24_element_names)
             )
         instance = cls(choices=choices, related_class_imports=related_class_imports)
         return instance

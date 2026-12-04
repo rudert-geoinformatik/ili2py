@@ -170,6 +170,8 @@ class TransferNames:
                 attribute.tag = (
                     self.path(attribute.identifier.removeprefix(HOP_PREFIX)) or attribute.tag
                 )
+            for structure in attribute.structures:
+                self.choice(structure)
         else:
             attribute.tag = self.name(attribute.identifier) or attribute.tag
             attribute.translations = self.switch(

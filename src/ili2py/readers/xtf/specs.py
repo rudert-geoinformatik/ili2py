@@ -88,6 +88,10 @@ class FieldSpec:
             line_like, polygon_like, arcs), the compact geometry reading relies on it.
         comment: A comment the rendered code writes above the field, e.g. the reference
             system of an axis.
+        late: If the classes of the field are only looked up when xsdata reads the class.
+            The extensions of a structure may live in modules importing the module of the
+            field, the rendered code names them by strings and imports their modules at its
+            end (`writers.py.tree_layout`). The runtime has no modules, it does not care.
     """
 
     name: str
@@ -101,6 +105,7 @@ class FieldSpec:
     interlis: dict[str, Any] | None = None
     geometric: dict[str, bool] | None = None
     comment: str | None = None
+    late: bool = False
 
     @classmethod
     def attribute(
