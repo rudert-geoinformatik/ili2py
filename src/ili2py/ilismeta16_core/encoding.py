@@ -205,6 +205,26 @@ class CoreObject:
             raise TypeError(f"{type(self).__name__} is abstract, it has no objects")
 
     @classmethod
+    def extensions(cls, version: MetamodelVersion) -> list[type["CoreObject"]]:
+        """
+        The classes of IlisMeta16 extending this one, itself included, in a metamodel version.
+        Only the classes imported so far are known.
+
+        Args:
+            version: The metamodel version.
+
+        Returns:
+            The classes, each base before its extensions.
+        """
+        description = cls.ilismeta16
+        own = [cls] if description and version in description.versions else []
+        return own + [
+            extension
+            for subclass in cls.__subclasses__()
+            for extension in subclass.extensions(version)
+        ]
+
+    @classmethod
     def ilismeta16_fields(cls, version: MetamodelVersion) -> list[tuple[str, IlisMeta16Field]]:
         """
         The fields of the class in a metamodel version, in the order of the transfer.

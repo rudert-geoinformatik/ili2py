@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from io import TextIOBase
 from pathlib import Path
 from types import ModuleType
-from typing import IO, Any
+from typing import IO, Any, Self
 
 from xsdata.formats.converter import Converter
 
@@ -39,107 +39,53 @@ from ili2py.writers.py.spec_renderer import SpecRenderer
 PREFIX = "ili2py"
 
 
-class RuntimeLibrary:
+class RuntimeClasses:
     """
-    The classes to read and write the XTF of the models of an IMD, built at runtime.
+    Classes built at runtime from specs, flat in one module. Where the specs come from is the
+    business of the subclass or of the caller, e.g. the models of an IMD (`RuntimeLibrary`) or
+    the core classes of IlisMeta16 (`ilismeta16_core.imd`).
 
-    Usage:
-        with RuntimeLibrary.from_imd("Model.imd", "model") as library:
-            transfer = library.read("data.xtf")
-            library.classes["model.Model.Topic.Class"]
-
-    The classes are registered in a module (`sys.modules`) while the library is built, so the
-    annotations can be resolved. The module offers the
-    converters of the special types as `registered_converters`, so a backend reads the
-    runtime classes as it reads the rendered ones:
+    The classes are registered in a module (`sys.modules`) while they are built, so the
+    annotations can be resolved. The module offers the converters of the special types and the
+    enumerations as `registered_converters`, so a backend reads the runtime classes as it reads
+    the rendered ones:
 
         XsdataBackend(compact_geometry=True).read("data.xtf", library.transfer)
 
     Attributes:
-        library: The library structure of the generator, prepared for the INTERLIS version.
-        builder: The builder of the specs of the INTERLIS version of the models.
+        name: The name of the classes, the first part of the keys.
         specs: The specs of the classes, key is the python path in the rendered library.
+        transfer_key: The key of the class of the root element of the XTF.
         special_types: The keys of the domain types needing a converter.
         names: The flat class names, key is the key of the class.
         classes: The registry, key is the python path in the rendered library.
-        oids: The key of the class an INTERLIS element is built as, key is the tid.
         module_name: The name of the module the classes are registered in.
         module: The module the classes are registered in.
         factory: Creates the classes in the module.
     """
 
-    def __init__(self, library: Library, index: Index):
+    def __init__(
+        self,
+        name: str,
+        specs: list[ClassSpec],
+        transfer_key: str,
+        special_types: list[str] | None = None,
+    ):
         """
         Args:
-            library: The library structure of the generator (`Library.from_imd`), its name is
-                the first part of the keys.
-            index: The index of the IMD.
+            name: The name of the classes, the first part of the keys.
+            specs: The specs of the classes.
+            transfer_key: The key of the class of the root element of the XTF.
+            special_types: The keys of the domain types needing a converter.
         """
-        # the tags of translated models are in the translated language in INTERLIS 2.3
-        self.library, builder_class = prepare_library(library, index)
-        self.builder = builder_class(self.library)
-        self.specs: dict[str, ClassSpec] = {spec.key: spec for spec in self.builder.build()}
-        self.special_types = [
-            key for keys in self.builder.special_types.values() for key in keys
-        ]
+        self.name = name
+        self.specs: dict[str, ClassSpec] = {spec.key: spec for spec in specs}
+        self.transfer_key = transfer_key
+        self.special_types = special_types or []
         self.names = RuntimeClassFactory.flat_names(self.specs)
-        self.oids = {spec.oid: spec.key for spec in self.specs.values() if spec.oid}
-        self.module_name = f"{PREFIX}_runtime_{RuntimeClassFactory.slug(self.library.name)}"
+        self.module_name = f"{PREFIX}_runtime_{RuntimeClassFactory.slug(name)}"
         self.reset()
         self._building: set[str] = set()
-
-    @classmethod
-    def from_imd(cls, imd_path: str | Path, name: str | None = None) -> "RuntimeLibrary":
-        """
-        Reads the IMD and prepares the runtime library, call `build` (or use it as context
-        manager) to create the classes.
-
-        Args:
-            imd_path: The path of the IMD.
-            name: The name of the library, the first part of the keys. The root model if
-                None.
-
-        Returns:
-            The runtime library.
-        """
-        metamodel = Imd16Reader().read(str(imd_path))
-        index = Index(metamodel.datasection)
-        library = Library.from_imd(
-            metamodel.datasection.ModelData,
-            index,
-            name or RuntimeClassFactory.slug(index.root_model),
-        )
-        return cls(library, index)
-
-    @staticmethod
-    def spec_builder(ili_version: str) -> type[SpecBuilder]:
-        """
-        The builder of the specs of an INTERLIS version. The runtime only chooses, what the
-        classes of a version look like is the business of the builders.
-
-        Args:
-            ili_version: The INTERLIS version of the models.
-
-        Returns:
-            The builder class.
-
-        Raises:
-            ValueError: If no builder builds the version.
-        """
-        for builder_class in spec_builders.values():
-            if builder_class.builds(ili_version):
-                return builder_class
-        raise ValueError(f"ili version '{ili_version}' not supported")
-
-    @property
-    def name(self) -> str:
-        """The name of the library, the first part of the keys."""
-        return self.library.name
-
-    @property
-    def ili_version(self) -> str:
-        """The INTERLIS version of the models (2.3 or 2.4)."""
-        return self.builder.ili_version
 
     @property
     def is_built(self) -> bool:
@@ -150,49 +96,27 @@ class RuntimeLibrary:
     def transfer(self) -> type:
         """The class of the root element of the XTF, the library is built if needed."""
         self.build()
-        return self.classes[self.builder.transfer]
+        return self.classes[self.transfer_key]
 
     @property
-    def bin_bl_box(self) -> type:
-        """The bytes type of BLACKBOX BINARY, it needs a converter."""
-        self.build()
-        return self.classes[self.builder.bin_bl_box]
+    def bin_bl_box(self) -> type | None:
+        """The bytes type of BLACKBOX BINARY, it needs a converter. None without BLACKBOX."""
+        return None
 
-    def class_of_oid(self, oid: str) -> type:
-        """The class an INTERLIS element (class, structure, domain, ...) is built as."""
-        self.build()
-        return self.classes[self.oids[oid]]
-
-    def render(self, built_class: type) -> str:
-        """
-        The source of a runtime class as the rendered library has it, made of the spec the
-        class is built of (`__ili2py_spec__`), with the classes nested in it.
-
-        Args:
-            built_class: A class of this library.
-
-        Returns:
-            The source of the class, names as the module of the rendered library sees them.
-        """
-        spec = built_class.__ili2py_spec__  # type: ignore[attr-defined]
-        renderer = SpecRenderer(self.name, list(self.specs.values()), self.builder.modules)
-        names = renderer.layout.names_in(renderer.layout.module_of(spec.key))
-        return renderer.render_class(spec, names)
-
-    def __enter__(self) -> "RuntimeLibrary":
+    def __enter__(self) -> Self:
         return self.build()
 
     def __exit__(self, *args: Any) -> None:
         self.unload()
 
-    def build(self) -> "RuntimeLibrary":
+    def build(self) -> Self:
         """
         Builds all classes and registers the module of the classes in `sys.modules`. Nothing
-        happens if the library is built and registered already, a library which was unloaded
-        is registered again.
+        happens if the classes are built and registered already, classes which were unloaded
+        are registered again.
 
         Returns:
-            The library itself.
+            The classes themselves.
 
         Raises:
             ImportError: If a module with the name is imported already.
@@ -236,8 +160,8 @@ class RuntimeLibrary:
         self, converters: dict[type, Converter] | None = None
     ) -> Iterator[None]:
         """
-        Registers BLACKBOX BINARY, the special types of the domains and the enumerations as
-        xsdata converters, see `converters.registered_types`.
+        Registers BLACKBOX BINARY (if any), the special types of the domains and the
+        enumerations as xsdata converters, see `converters.registered_types`.
 
         Args:
             converters: Further converters, key is the type.
@@ -313,3 +237,109 @@ class RuntimeLibrary:
         setattr(self.module, created.__name__, created)
         self.classes[key] = created
         return created
+
+
+class RuntimeLibrary(RuntimeClasses):
+    """
+    The classes to read and write the XTF of the models of an IMD, built at runtime.
+
+    Usage:
+        with RuntimeLibrary.from_imd("Model.imd", "model") as library:
+            transfer = library.read("data.xtf")
+            library.classes["model.Model.Topic.Class"]
+
+    Attributes:
+        library: The library structure of the generator, prepared for the INTERLIS version.
+        builder: The builder of the specs of the INTERLIS version of the models.
+        oids: The key of the class an INTERLIS element is built as, key is the tid.
+    """
+
+    def __init__(self, library: Library, index: Index):
+        """
+        Args:
+            library: The library structure of the generator (`Library.from_imd`), its name is
+                the first part of the keys.
+            index: The index of the IMD.
+        """
+        # the tags of translated models are in the translated language in INTERLIS 2.3
+        self.library, builder_class = prepare_library(library, index)
+        self.builder = builder_class(self.library)
+        specs = self.builder.build()
+        special_types = [key for keys in self.builder.special_types.values() for key in keys]
+        super().__init__(self.library.name, specs, self.builder.transfer, special_types)
+        self.oids = {spec.oid: spec.key for spec in self.specs.values() if spec.oid}
+
+    @classmethod
+    def from_imd(cls, imd_path: str | Path, name: str | None = None) -> "RuntimeLibrary":
+        """
+        Reads the IMD and prepares the runtime library, call `build` (or use it as context
+        manager) to create the classes.
+
+        Args:
+            imd_path: The path of the IMD.
+            name: The name of the library, the first part of the keys. The root model if
+                None.
+
+        Returns:
+            The runtime library.
+        """
+        metamodel = Imd16Reader().read(str(imd_path))
+        index = Index(metamodel.datasection)
+        library = Library.from_imd(
+            metamodel.datasection.ModelData,
+            index,
+            name or RuntimeClassFactory.slug(index.root_model),
+        )
+        return cls(library, index)
+
+    @staticmethod
+    def spec_builder(ili_version: str) -> type[SpecBuilder]:
+        """
+        The builder of the specs of an INTERLIS version. The runtime only chooses, what the
+        classes of a version look like is the business of the builders.
+
+        Args:
+            ili_version: The INTERLIS version of the models.
+
+        Returns:
+            The builder class.
+
+        Raises:
+            ValueError: If no builder builds the version.
+        """
+        for builder_class in spec_builders.values():
+            if builder_class.builds(ili_version):
+                return builder_class
+        raise ValueError(f"ili version '{ili_version}' not supported")
+
+    @property
+    def ili_version(self) -> str:
+        """The INTERLIS version of the models (2.3 or 2.4)."""
+        return self.builder.ili_version
+
+    @property
+    def bin_bl_box(self) -> type:
+        """The bytes type of BLACKBOX BINARY, it needs a converter."""
+        self.build()
+        return self.classes[self.builder.bin_bl_box]
+
+    def class_of_oid(self, oid: str) -> type:
+        """The class an INTERLIS element (class, structure, domain, ...) is built as."""
+        self.build()
+        return self.classes[self.oids[oid]]
+
+    def render(self, built_class: type) -> str:
+        """
+        The source of a runtime class as the rendered library has it, made of the spec the
+        class is built of (`__ili2py_spec__`), with the classes nested in it.
+
+        Args:
+            built_class: A class of this library.
+
+        Returns:
+            The source of the class, names as the module of the rendered library sees them.
+        """
+        spec = built_class.__ili2py_spec__  # type: ignore[attr-defined]
+        renderer = SpecRenderer(self.name, list(self.specs.values()), self.builder.modules)
+        names = renderer.layout.names_in(renderer.layout.module_of(spec.key))
+        return renderer.render_class(spec, names)
