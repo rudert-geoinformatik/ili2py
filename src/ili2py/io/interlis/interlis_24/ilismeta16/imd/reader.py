@@ -58,6 +58,7 @@ class Sender:
         tool: The name of the tool, the whole sender if it does not follow the pattern.
         version: The version numbers, empty if unknown.
         snapshot: If it is a SNAPSHOT, it is older than the release of its version.
+        value: The sender as the header names it, None if it names none.
     """
 
     PATTERN: ClassVar[re.Pattern] = re.compile(
@@ -70,15 +71,16 @@ class Sender:
     tool: str
     version: tuple[int, ...] = ()
     snapshot: bool = False
+    value: str | None = None
 
     @classmethod
     def parse(cls, sender: str | None) -> "Sender":
         """The sender of a header value, an unknown one keeps the value as tool."""
         match = cls.PATTERN.match(sender or "")
         if match is None:
-            return cls(sender or "")
+            return cls(sender or "", value=sender)
         version = tuple(int(number) for number in match["version"].split("."))
-        return cls(match["tool"], version, bool(match["snapshot"]))
+        return cls(match["tool"], version, bool(match["snapshot"]), sender)
 
     @property
     def is_ili2c(self) -> bool:
@@ -198,6 +200,10 @@ class CoreObjectBuilder:
         embedded: The roles embedded in the element of each core class.
         roles: The roles of each association.
         link_attributes: The attributes of each association, as `stored`.
+        transfer_fields: The elements of the transfer of each core class.
+        attributed_links: The embedded associations with attributes, written in their role.
+        in_basket: The core classes with objects of their own in a basket.
+        written_roles: The role written of each embedded association.
     """
 
     def __init__(self, builder: CoreSpecBuilder, classes: RuntimeClasses):
@@ -223,8 +229,21 @@ class CoreObjectBuilder:
         self.embedded: dict[type[CoreObject], list[TransferField]] = {}
         self.roles: dict[type[CoreObject], list[tuple[str, IlisMeta16Field]]] = {}
         self.link_attributes: dict[type[CoreObject], list[StoredField]] = {}
+        self.transfer_fields: dict[type[CoreObject], list[TransferField]] = {}
+        self.attributed_links = set(encoding.embedded_links())
+        self.in_basket = {
+            core_class
+            for core_class in encoding.core_classes.values()
+            if encoding.in_basket(core_class)
+        }
+        self.written_roles = {
+            core_class: embedding[0][1].name
+            for core_class in encoding.core_classes.values()
+            if (embedding := encoding.embedding(core_class))
+        }
         for core_class in encoding.core_classes.values():
             transfer_fields = encoding.transfer_fields(core_class)
+            self.transfer_fields[core_class] = transfer_fields
             self.stored[core_class] = self.with_enumerations(
                 core_class,
                 [
@@ -539,9 +558,7 @@ class ImdReader:
         header = ImdHeader.read(path)
         if self.check_sender and not header.sender.is_supported:
             raise UnsupportedImdError(
-                f"{path}: written by {header.sender.tool} "
-                f"{'.'.join(map(str, header.sender.version))}"
-                f"{'-SNAPSHOT' if header.sender.snapshot else ''}, "
+                f"{path}: written by {header.sender.value}, "
                 f"ili2c {'.'.join(map(str, Sender.MINIMUM_ILI2C))} or newer needed, "
                 "compile the model again"
             )
