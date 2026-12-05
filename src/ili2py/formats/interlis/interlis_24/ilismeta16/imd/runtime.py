@@ -114,11 +114,31 @@ class ImdRuntime:
         return self.runtime_class(f"{self.builder.name}.xtf_opening.{name}")
 
     def enumeration_class(self, owner: type[CoreObject], enumeration: type[Enum]) -> type:
-        """The runtime enumeration of a field of a core class."""
+        """
+        The runtime enumeration of a field of a core class, it holds the values of the
+        version only.
+
+        Args:
+            owner: The core class with the field.
+            enumeration: The core enumeration of the field.
+
+        Returns:
+            The runtime enumeration.
+        """
         return self.runtime_class(f"{self.builder.class_key(owner)}.{enumeration.__name__}")
 
     def structure_class(self, owner: type[CoreObject], name: str) -> type:
-        """The runtime class of the element of a structure attribute of a core class."""
+        """
+        The runtime class of the element of a structure attribute of a core class, the
+        wrapper holding the structure elements.
+
+        Args:
+            owner: The core class with the attribute.
+            name: The python name of the attribute.
+
+        Returns:
+            The runtime class of the wrapper.
+        """
         return self.runtime_class(f"{self.builder.class_key(owner)}.{name}Struct")
 
     def reference_class(self, association: type[CoreObject] | None = None) -> type:
@@ -133,7 +153,17 @@ class ImdRuntime:
     def enumerated(
         cls, core_class: type[CoreObject], fields: list[NamedField]
     ) -> list[EnumeratedField]:
-        """The fields of a core class with the core enumeration of each one, if any."""
+        """
+        The fields of a core class with the core enumeration of each one, if any. Reader and
+        writer need it for every element, so it is looked up once per class.
+
+        Args:
+            core_class: The core class.
+            fields: The fields with their IlisMeta16 metadata.
+
+        Returns:
+            The fields with their core enumeration, None for a field of another type.
+        """
         hints = get_type_hints(core_class)
         return [
             (name, description, cls.enumeration_of(hints[name]))

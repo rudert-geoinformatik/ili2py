@@ -95,7 +95,7 @@ class Strongness(StrEnum):
 class ElementRef:
     """
     A reference to an element by its OID, the value of a REFERENCE TO attribute and of a role.
-    Following the reference is the business of the model graph built on top.
+    Following the reference is the business of the `Cortex` built on top.
 
     Attributes:
         oid: The OID of the element referenced.
@@ -165,7 +165,18 @@ class IlisMeta16Field:
         return self.names.get(version, field_name)
 
     def has_value(self, version: MetamodelVersion, value: str) -> bool:
-        """If a value of the enumeration of the field is in a metamodel version."""
+        """
+        If a value of the enumeration of the field is in a metamodel version. A core
+        enumeration holds the values of all versions, the field tells which of them a version
+        knows, a value it does not mention is in all of them.
+
+        Args:
+            version: The metamodel version.
+            value: The value of the enumeration as written in the IMD.
+
+        Returns:
+            True if the version knows the value.
+        """
         return version in self.value_versions.get(value, ALL_VERSIONS)
 
 

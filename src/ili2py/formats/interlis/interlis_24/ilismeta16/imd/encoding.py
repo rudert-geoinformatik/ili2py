@@ -106,7 +106,12 @@ class ImdEncoding:
 
     @staticmethod
     def description(core_class: type[CoreObject]) -> IlisMeta16Class:
-        """What a core class is in IlisMeta16, it has to be one of its classes."""
+        """
+        What a core class is in IlisMeta16, it has to be one of its classes.
+
+        Raises:
+            TypeError: If the class is a python base only (e.g. `IdentifiedObject`).
+        """
         if core_class.ilismeta16 is None:
             raise TypeError(f"{core_class.__name__} is no class of IlisMeta16")
         return core_class.ilismeta16
@@ -196,7 +201,18 @@ class ImdEncoding:
         return self._embedding[core_class]
 
     def in_topic(self, targets: tuple[str, ...], association: IlisMeta16Class) -> bool:
-        """If the target classes of a role are in the topic of the association."""
+        """
+        If the target classes of a role are in the topic of the association. An association
+        can only be embedded in a class of its own topic, the other one may be in another
+        basket.
+
+        Args:
+            targets: The names of the target classes of the role.
+            association: What the association is in IlisMeta16.
+
+        Returns:
+            True if all targets are in the topic of the association.
+        """
         return all(
             self.description(self.core_classes[target]).topic == association.topic
             for target in targets

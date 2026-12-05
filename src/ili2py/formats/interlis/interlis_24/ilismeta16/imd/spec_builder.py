@@ -286,6 +286,15 @@ class CoreSpecBuilder:
         """
         The annotation of a value of a simple type, an enumeration is a class of its own with
         the values of the version.
+
+        Args:
+            owner_key: The key of the spec of the class with the field.
+            value_type: The python type of the value.
+            description: The IlisMeta16 metadata of the field, it tells the values of the
+                version.
+
+        Returns:
+            The annotation.
         """
         if not issubclass(value_type, Enum):
             return value_type.__name__

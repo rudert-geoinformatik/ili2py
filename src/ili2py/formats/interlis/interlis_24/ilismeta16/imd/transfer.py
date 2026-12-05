@@ -45,7 +45,8 @@ class Sender:
         r"^(?P<tool>[^-]+)-(?P<version>\d+(?:\.\d+)*)(?P<snapshot>-SNAPSHOT)?(?:-.*)?$"
     )
     ILI2C: ClassVar[str] = "ili2c"
-    # D7: IMDs of older ili2c versions are wrong, they have to be compiled again
+    # IMDs of older ili2c versions are wrong in places (e.g. MANDATORY values missing,
+    # dangling references), the model has to be compiled again
     MINIMUM_ILI2C: ClassVar[tuple[int, ...]] = (5, 6, 9)
 
     tool: str

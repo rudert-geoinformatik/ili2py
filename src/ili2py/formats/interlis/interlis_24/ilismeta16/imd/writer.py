@@ -224,7 +224,19 @@ class RuntimeObjectBuilder:
         return self.runtime.runtime_class_of(core_class)(**values)
 
     def value(self, core_object: CoreObject, field: TransferField) -> Any:
-        """The runtime value of an element of the transfer of a core object, None if empty."""
+        """
+        The runtime value of an element of the transfer of a core object, None if empty.
+
+        Args:
+            core_object: The core object.
+            field: The element of the transfer, a field or a role embedded in the object.
+
+        Returns:
+            The runtime value.
+
+        Raises:
+            ImdContentError: If an enumeration value is none of the metamodel version.
+        """
         if field.embedded:
             return self.embedded_role(core_object, field)
         value = getattr(core_object, field.name)
@@ -248,11 +260,30 @@ class RuntimeObjectBuilder:
         return value
 
     def reference(self, value: ElementRef, position: int | None) -> Any:
-        """A reference to an element, with its position if ORDERED."""
+        """
+        A reference to an element, with its position if ORDERED.
+
+        Args:
+            value: The reference of the core.
+            position: The `order_pos`, None if the role is not ORDERED.
+
+        Returns:
+            The runtime reference.
+        """
         return self.runtime.reference_class()(ref=value.oid, order_pos=position)
 
     def structure(self, field: TransferField, value: Any) -> Any:
-        """The element of a structure attribute holding the structure elements."""
+        """
+        The element of a structure attribute holding the structure elements, each of them
+        checked as any core object.
+
+        Args:
+            field: The structure attribute.
+            value: A structure element or the list of them (BAG / LIST).
+
+        Returns:
+            The runtime element of the attribute.
+        """
         wrapper = self.runtime.structure_class(field.owner, field.name)
         items = value if isinstance(value, list) else [value]
         for item in items:
@@ -265,6 +296,13 @@ class RuntimeObjectBuilder:
         """
         The embedded role of the link object written in the carrier, with the attributes of
         the link (if it has any) and its `order_pos`, None if the carrier holds none.
+
+        Args:
+            carrier: The core object the role is written in.
+            field: The embedded role.
+
+        Returns:
+            The runtime reference of the role.
         """
         key = EmbeddedKey(carrier.oid, field.owner, field.name)  # type: ignore[attr-defined]
         link = self.embedded.get(key)

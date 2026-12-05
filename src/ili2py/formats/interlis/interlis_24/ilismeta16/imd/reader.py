@@ -6,10 +6,10 @@ its association (refman 2.4, 4.3.9.1), the order of the link objects of an ORDER
 of their `order_pos`.
 
 Before the content the header is checked: an XTF 2.4 transfer of IlisMeta16, written by ili2c
-5.6.9 or newer (D7, other senders are accepted). The metamodel version is not in the IMD
-(the header names the model only): ili2c writes its own compile of IlisMeta16
-(`2024-01-10ceis`), the IMD of another sender is read as the published one (`2022-10-10`) if
-it holds nothing of ili2c's additions.
+5.6.9 or newer (older ones are wrong in places, other senders are accepted). The metamodel
+version is not in the IMD (the header names the model only): ili2c writes its own compile of
+IlisMeta16 (`2024-01-10ceis`), the IMD of another sender is read as the published one
+(`2022-10-10`) if it holds nothing of ili2c's additions.
 
 Usage:
     imd = ImdReader().read("Model.imd")
@@ -112,7 +112,17 @@ class CoreObjectBuilder:
         return self.create(core_class, values, getattr(element, "tid", None))
 
     def values(self, fields: list[EnumeratedField], element: Any) -> dict[str, Any]:
-        """The core values of the fields of a runtime object, without the empty ones."""
+        """
+        The core values of the fields of a runtime object, without the empty ones: the core
+        class has its defaults for them.
+
+        Args:
+            fields: The fields stored in the element, with their core enumerations.
+            element: The runtime object.
+
+        Returns:
+            The core values by python name.
+        """
         return {
             name: value
             for name, description, enumeration in fields
@@ -252,7 +262,16 @@ class CoreObjectBuilder:
     @staticmethod
     def create(core_class: type[CoreObject], values: dict[str, Any], tid: str | None) -> Any:
         """
-        Creates a core object.
+        Creates a core object. The core class is strict on MANDATORY values, so a missing one
+        shows up here and tells the IMD is none ili2py can read.
+
+        Args:
+            core_class: The core class.
+            values: The core values by python name.
+            tid: The tid of the element, only to name it in the error.
+
+        Returns:
+            The core object.
 
         Raises:
             UnsupportedImdError: If a MANDATORY value is missing.
@@ -273,7 +292,7 @@ class ImdReader:
     Attributes:
         strict: If the IMD is read strictly: an element, attribute or value the metamodel
             version does not know fails. Otherwise they are skipped.
-        check_sender: If IMDs of ili2c older than 5.6.9 are rejected (D7).
+        check_sender: If IMDs of ili2c older than 5.6.9 are rejected, they are wrong in places.
     """
 
     STRICT: ClassVar[ParserConfig] = ParserConfig(
