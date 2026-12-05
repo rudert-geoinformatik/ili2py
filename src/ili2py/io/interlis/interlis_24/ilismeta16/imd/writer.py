@@ -13,7 +13,20 @@ What the core does not hold is computed as ili2c does it:
 - the tid of an object without OID (NO OID, `Translation`): `<CLASS>.<model>`, the model taken
   from the basket id `MODEL.<model>`, valid within the transfer only.
 
-Empty BAG / LIST are not written.
+Empty BAG / LIST are not written. A core object which is none of the metamodel version (its
+class, a field with a value, an enumeration value) is rejected (`ImdContentError`).
+
+Written again, an IMD of ili2c differs from it (the round trip of the test IMDs, in both
+metamodel versions):
+
+- MANDATORY values ili2c does not write on some of its paths are written, the core has them
+  (defaults): `Generic`, `Abstract`, `Final` of types reached without their attribute and of
+  `RenamedBaseView`, `Generic` of `AnyOIDType`, `Transient` of `View`, `Mandatory` of a
+  `MultiValue` (ili2c `Imd16Generator`)
+- the form: xsdata indents and writes an empty element as `<a/>`, ili2c writes an object per
+  line without indentation, `<a></a>`, and declares the prefixes `geom` and `xsi` too
+- the link objects of an embedded association are in the core after the object holding their
+  role: an IMD of another writer, which writes them elsewhere, comes back in that order
 
 Usage:
     imd = ImdReader().read("Model.imd")
@@ -45,6 +58,10 @@ from ili2py.io.interlis.interlis_24.ilismeta16.imd.reader import (
     ImdBasket,
     ImdReader,
 )
+
+
+class ImdContentError(ValueError):
+    """A core object can not be written in the metamodel version of the IMD."""
 
 
 @dataclass(frozen=True)
@@ -103,9 +120,11 @@ class RuntimeObjectBuilder:
         Finds the object each link object of an embedded association is written in.
 
         Raises:
-            ValueError: If an object holds more than one link object of a role.
+            ImdContentError: If an object holds more than one link object of a role, or an
+                object is none of the metamodel version (`check`).
         """
         for core_object in self.basket.objects:
+            self.check(core_object)
             association = type(core_object)
             written = self.core.written_roles.get(association)
             if written is None:
@@ -117,7 +136,10 @@ class RuntimeObjectBuilder:
             )
             key = EmbeddedKey(carrier.oid, association, written)
             if self.embedded.setdefault(key, core_object) is not core_object:
-                raise ValueError(f"{key.carrier} holds more than one {key.role}")
+                raise ImdContentError(
+                    f"{key.carrier} holds more than one {key.role} of {association.__name__}, "
+                    "the role allows one"
+                )
 
     def number_ordered(self) -> None:
         """
@@ -141,6 +163,22 @@ class RuntimeObjectBuilder:
                 key = (core_object.AttrParent.oid, core_object.ClassAttribute.oid)
                 if key in transfer_order:
                     self.positions[id(core_object)] = transfer_order[key]
+
+    def check(self, core_object: CoreObject) -> None:
+        """
+        Checks that a core object is one of the metamodel version: its class is in it and it
+        has no value in a field which is not.
+
+        Raises:
+            ImdContentError: If the object can not be written in the version.
+        """
+        core_class = type(core_object)
+        version = self.core.version
+        if core_class not in self.core.transfer_fields:
+            raise ImdContentError(f"{core_class.__name__} is no class of {version}")
+        for name in self.core.foreign_fields[core_class]:
+            if getattr(core_object, name) not in (None, []):
+                raise ImdContentError(f"{core_class.__name__}.{name} is no field of {version}")
 
     def has_ordered_role(self, core_class: type[CoreObject]) -> bool:
         """If the class is an association with an ORDERED role."""
@@ -212,6 +250,11 @@ class RuntimeObjectBuilder:
         if kind == FieldKind.STRUCTURE:
             return self.structure(field, value)
         if isinstance(value, Enum):
+            if not field.description.has_value(self.core.version, value.value):
+                raise ImdContentError(
+                    f"{field.owner.__name__}.{field.name}: '{value.value}' is no value of "
+                    f"{self.core.version}"
+                )
             owner_key = self.core.builder.class_key(field.owner)
             return self.runtime_class(f"{owner_key}.{type(value).__name__}")(value.value)
         return value
@@ -226,6 +269,9 @@ class RuntimeObjectBuilder:
         """The element of a structure attribute holding the structure elements."""
         owner_key = self.core.builder.class_key(field.owner)
         wrapper = self.runtime_class(f"{owner_key}.{field.name}Struct")
+        items = value if isinstance(value, list) else [value]
+        for item in items:
+            self.check(item)
         if isinstance(value, list):
             return wrapper(struct_content=[self.runtime_object(item) for item in value])
         return wrapper(struct_content=self.runtime_object(value))

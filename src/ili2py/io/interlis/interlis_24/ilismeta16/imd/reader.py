@@ -19,7 +19,7 @@ Usage:
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from enum import Enum
 from pathlib import Path
 from typing import Any, ClassVar, get_type_hints
@@ -204,6 +204,7 @@ class CoreObjectBuilder:
         attributed_links: The embedded associations with attributes, written in their role.
         in_basket: The core classes with objects of their own in a basket.
         written_roles: The role written of each embedded association.
+        foreign_fields: The fields of each core class which are not in the metamodel version.
     """
 
     def __init__(self, builder: CoreSpecBuilder, classes: RuntimeClasses):
@@ -235,6 +236,15 @@ class CoreObjectBuilder:
             core_class
             for core_class in encoding.core_classes.values()
             if encoding.in_basket(core_class)
+        }
+        self.foreign_fields = {
+            core_class: [
+                dataclass_field.name
+                for dataclass_field in fields(core_class)  # type: ignore[arg-type]
+                if (description := IlisMeta16Field.of(dataclass_field)) is not None
+                and builder.version not in description.versions
+            ]
+            for core_class in encoding.core_classes.values()
         }
         self.written_roles = {
             core_class: embedding[0][1].name
