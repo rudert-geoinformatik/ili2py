@@ -21,3 +21,7 @@ its `imd` after. It is copied from `standard/IlisMeta16.ili` of https://github.c
 (commit `cbccff35fc98fdfa370e42e3bb39bb4edd70a658`) and serves as source of the second metamodel version.
 Compared to `2022-10-10` it adds `ExistenceDef` as structure (instead of the association), `SetConstraint.PerBasket`
 and the operations `Nested`, `Add` and `Sub`.
+
+`ili2c/IlisMeta16.imd` is compiled from it the same way (also by `make recreate-ilismeta16`), the oracle of the
+second metamodel version. ili2c declares `GenericDef` embedded in both `imd`, while it writes `GenericDef` as link object
+with OID (refman 2.4, 4.3.9), the core follows the refman.

@@ -90,7 +90,7 @@ class EnumerationConverter(TypeConverter):
 
 @contextmanager
 def registered_types(
-    bin_bl_box: type,
+    bin_bl_box: type | None,
     special_types: list[type],
     converters: dict[type, Converter] | None = None,
     enumerations: list[type] | None = None,
@@ -107,12 +107,14 @@ def registered_types(
     thread safe.
 
     Args:
-        bin_bl_box: The bytes type of BLACKBOX BINARY.
+        bin_bl_box: The bytes type of BLACKBOX BINARY, None for classes without BLACKBOX.
         special_types: The str, int and float types of the domains.
         converters: Further converters, key is the type.
         enumerations: The enumerations, their values become members.
     """
-    converters = {bin_bl_box: BinBlBoxConverter(bin_bl_box)} | (converters or {})
+    converters = ({bin_bl_box: BinBlBoxConverter(bin_bl_box)} if bin_bl_box else {}) | (
+        converters or {}
+    )
     for special_type in special_types:
         converters[special_type] = SpecialTypeConverter(special_type)
     for enumeration in enumerations or []:

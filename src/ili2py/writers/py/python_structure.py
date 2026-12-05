@@ -1485,6 +1485,11 @@ class Class(Base):
 
 @dataclass
 class Choice:
+    """
+    One of the elements a basket or a structure attribute may hold, a class, view or
+    structure, with the python class reading it and the names the transfers write for it.
+    """
+
     type_reference: str = field()
     # the element name in the INTERLIS 2.4 transfer, see `Basket.xtf24_element_names`
     name: str = field()
@@ -1534,6 +1539,11 @@ class Choice:
 
 @dataclass
 class Basket:
+    """
+    The basket of a topic: the elements it may hold as choices and the imports of the python
+    classes reading them.
+    """
+
     choices: list[Choice] = field(default_factory=list)
     related_class_imports: list[RelatedImport] = field(default_factory=list)
 
