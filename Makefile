@@ -22,6 +22,9 @@ ILISMETA16_DIR = tests/data/ilismeta16
 ILISMETA16_ILI = $(ILISMETA16_DIR)/IlisMeta16.ili
 ILISMETA16_IMD = $(ILISMETA16_DIR)/IlisMeta16.imd
 ILISMETA16_XSD = $(ILISMETA16_DIR)/IlisMeta16.xsd
+# ili2c's own variant 2024-01-10ceis, oracle of the second metamodel version
+ILISMETA16_CEIS_ILI = $(ILISMETA16_DIR)/ili2c/IlisMeta16.ili
+ILISMETA16_CEIS_IMD = $(ILISMETA16_DIR)/ili2c/IlisMeta16.imd
 
 # ili2c (IMD generation of the test models, test-imd)
 ILI2C_VERSION ?= 5.6.9
@@ -117,6 +120,9 @@ $(TEST_MODEL_TARGETS): %.imd: %.ili | ili2c
 		--out "$@" "$<"
 
 $(ILISMETA16_IMD): $(ILISMETA16_ILI) | ili2c
+	$(ILI2C_EXECUTABLE) -oIMD16 --out "$@" "$<"
+
+$(ILISMETA16_CEIS_IMD): $(ILISMETA16_CEIS_ILI) | ili2c
 	$(ILI2C_EXECUTABLE) -oIMD16 --out "$@" "$<"
 
 $(ILISMETA16_XSD): $(ILISMETA16_ILI) | ili2c
@@ -236,5 +242,5 @@ recreate-test-imd: clean-all-test-imd $(TEST_MODEL_TARGETS)
 # not part of test-imd: the oracle changes only on purpose (new ili2c version)
 .PHONY: recreate-ilismeta16
 recreate-ilismeta16:
-	rm -f $(ILISMETA16_IMD) $(ILISMETA16_XSD)
-	$(MAKE) $(ILISMETA16_IMD) $(ILISMETA16_XSD)
+	rm -f $(ILISMETA16_IMD) $(ILISMETA16_XSD) $(ILISMETA16_CEIS_IMD)
+	$(MAKE) $(ILISMETA16_IMD) $(ILISMETA16_XSD) $(ILISMETA16_CEIS_IMD)
