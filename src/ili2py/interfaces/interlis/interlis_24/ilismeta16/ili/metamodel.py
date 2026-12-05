@@ -236,6 +236,14 @@ class CoreObject:
             raise TypeError(f"{type(self).__name__} is abstract, it has no objects")
 
     @classmethod
+    def ilismeta16_base(cls) -> type["CoreObject"] | None:
+        """The class of IlisMeta16 the class extends, None if it extends none."""
+        for base in cls.__mro__[1:]:
+            if issubclass(base, CoreObject) and base.ilismeta16 is not None:
+                return base
+        return None
+
+    @classmethod
     def extensions(cls, version: MetamodelVersion) -> list[type["CoreObject"]]:
         """
         The classes of IlisMeta16 extending this one, itself included, in a metamodel version.

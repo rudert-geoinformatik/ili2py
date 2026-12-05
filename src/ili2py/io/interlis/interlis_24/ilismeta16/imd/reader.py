@@ -1,9 +1,9 @@
 """
-Reads an IMD (ili2c `-oIMD16`) into core objects. The IMD is read with the runtime classes
-built from the core (`spec_builder`), once per metamodel version, then each runtime object
-becomes the core object of its class: the tid its OID, a reference an `ElementRef`, an embedded
-role a link object of its association (refman 2.4, 4.3.9.1), the order of the link objects of
-an ORDERED role the one of their `order_pos`.
+Reads an IMD (ili2c `-oIMD16`) into core objects. The IMD is read with the runtime classes of
+its metamodel version (`runtime.ImdRuntime`), then each runtime object becomes the core object
+of its class: the tid its OID, a reference an `ElementRef`, an embedded role a link object of
+its association (refman 2.4, 4.3.9.1), the order of the link objects of an ORDERED role the one
+of their `order_pos`.
 
 Before the content the header is checked: an XTF 2.4 transfer of IlisMeta16, written by ili2c
 5.6.9 or newer (D7, other senders are accepted). The metamodel version is not in the IMD
@@ -16,18 +16,14 @@ Usage:
     models = [element for element in imd.objects() if isinstance(element, Model)]
 """
 
-import re
-import xml.etree.ElementTree as ET
 from collections.abc import Iterator
-from dataclasses import dataclass, field, fields
 from enum import Enum
 from pathlib import Path
-from typing import Any, ClassVar, get_type_hints
+from typing import Any, ClassVar
 
 from xsdata.exceptions import ParserError
 from xsdata.formats.dataclass.parsers.config import ParserConfig
 
-from ili2py.interfaces.interlis import interlis_24
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     ClassKind,
     CoreObject,
@@ -36,263 +32,34 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     IdentifiedObject,
     IlisMeta16Field,
     MetamodelVersion,
-    Topic,
 )
 from ili2py.io.interlis.interlis_24.ilismeta16.imd.encoding import TransferField
+from ili2py.io.interlis.interlis_24.ilismeta16.imd.runtime import EnumeratedField, ImdRuntime
 from ili2py.io.interlis.interlis_24.ilismeta16.imd.spec_builder import CoreSpecBuilder
-from ili2py.readers.xtf.runtime import RuntimeClasses
+from ili2py.io.interlis.interlis_24.ilismeta16.imd.transfer import (
+    Imd,
+    ImdBasket,
+    ImdHeader,
+    Sender,
+    UnsupportedImdError,
+)
 from ili2py.readers.xtf.xsdata_backend import XsdataBackend
-
-
-class UnsupportedImdError(ValueError):
-    """The IMD is none ili2py reads: no XTF 2.4 of IlisMeta16, old ili2c, unknown content."""
-
-
-@dataclass(frozen=True)
-class Sender:
-    """
-    The tool which wrote the IMD, as the header names it (`ili2c-5.6.9-<commit>`,
-    `ili2c-5.6.10-SNAPSHOT-<commit>`).
-
-    Attributes:
-        tool: The name of the tool, the whole sender if it does not follow the pattern.
-        version: The version numbers, empty if unknown.
-        snapshot: If it is a SNAPSHOT, it is older than the release of its version.
-        value: The sender as the header names it, None if it names none.
-    """
-
-    PATTERN: ClassVar[re.Pattern] = re.compile(
-        r"^(?P<tool>[^-]+)-(?P<version>\d+(?:\.\d+)*)(?P<snapshot>-SNAPSHOT)?(?:-.*)?$"
-    )
-    ILI2C: ClassVar[str] = "ili2c"
-    # D7: IMDs of older ili2c versions are wrong, they have to be compiled again
-    MINIMUM_ILI2C: ClassVar[tuple[int, ...]] = (5, 6, 9)
-
-    tool: str
-    version: tuple[int, ...] = ()
-    snapshot: bool = False
-    value: str | None = None
-
-    @classmethod
-    def parse(cls, sender: str | None) -> "Sender":
-        """The sender of a header value, an unknown one keeps the value as tool."""
-        match = cls.PATTERN.match(sender or "")
-        if match is None:
-            return cls(sender or "", value=sender)
-        version = tuple(int(number) for number in match["version"].split("."))
-        return cls(match["tool"], version, bool(match["snapshot"]), sender)
-
-    @property
-    def is_ili2c(self) -> bool:
-        """If ili2c wrote the IMD."""
-        return self.tool == self.ILI2C
-
-    @property
-    def is_supported(self) -> bool:
-        """If supported: ili2c from 5.6.9 on (not a SNAPSHOT of 5.6.9), any other sender."""
-        if not self.is_ili2c:
-            return True
-        release = (self.version, not self.snapshot)
-        return release >= (self.MINIMUM_ILI2C, True)
-
-
-@dataclass(frozen=True)
-class ImdHeader:
-    """
-    What the header of the IMD tells, read before the content.
-
-    Attributes:
-        models: The models of the transfer.
-        sender: The tool which wrote the IMD.
-    """
-
-    models: list[str]
-    sender: Sender
-
-    @classmethod
-    def read(cls, path: str | Path) -> "ImdHeader":
-        """
-        Reads the header section, the data section is not touched.
-
-        Args:
-            path: The path of the IMD.
-
-        Returns:
-            The header.
-
-        Raises:
-            UnsupportedImdError: If the IMD is no XTF 2.4 transfer of IlisMeta16.
-        """
-        ili = interlis_24.namespace_map["ili"]
-        models: list[str] = []
-        sender = None
-        for _, element in ET.iterparse(path, events=("end",)):
-            if element.tag == f"{{{ili}}}model":
-                models.append(element.text or "")
-            elif element.tag == f"{{{ili}}}sender":
-                sender = element.text
-            elif element.tag == f"{{{ili}}}headersection":
-                break
-        else:
-            raise UnsupportedImdError(f"{path}: no header section of an XTF 2.4 transfer")
-        if CoreSpecBuilder.model_name not in models:
-            raise UnsupportedImdError(
-                f"{path}: no transfer of {CoreSpecBuilder.model_name}, models {models}"
-            )
-        return cls(models, Sender.parse(sender))
-
-
-@dataclass
-class ImdBasket:
-    """
-    A basket of the IMD with its core objects.
-
-    Attributes:
-        bid: The basket id, ili2c writes `MODEL.<model>`.
-        topic: The topic of IlisMeta16 the basket holds.
-        objects: The objects and link objects in the order of the IMD, the link objects of
-            an embedded role after the object holding it. Link objects of an ORDERED role
-            are in the order of the role (`CoreObjectBuilder.order`).
-    """
-
-    bid: str
-    topic: Topic
-    objects: list[CoreObject] = field(default_factory=list)
-
-
-@dataclass
-class Imd:
-    """
-    An IMD read into core objects.
-
-    Attributes:
-        version: The metamodel version the IMD was read as.
-        header: The header of the IMD.
-        baskets: The baskets in the order of the IMD.
-    """
-
-    version: MetamodelVersion
-    header: ImdHeader
-    baskets: list[ImdBasket]
-
-    def objects(self) -> Iterator[CoreObject]:
-        """The objects of all baskets."""
-        for basket in self.baskets:
-            yield from basket.objects
-
-
-# a field read from an element: python name, IlisMeta16 metadata, core enumeration (or None)
-StoredField = tuple[str, IlisMeta16Field, type[Enum] | None]
 
 
 class CoreObjectBuilder:
     """
-    Turns the runtime objects of an IMD of one metamodel version into core objects, see the
-    module docstring.
+    Turns the runtime objects of an IMD into core objects, see the module docstring.
 
     Attributes:
-        builder: The spec builder the runtime classes are built of, it knows the encoding.
-        classes: The runtime classes.
-        core_classes: The core class of each runtime class of a class, structure or link.
-        topics: The topic of each runtime class of a basket.
-        stored: The fields of each core class read from its element, the roles of a link
-            object included, the embedded ones not, each with its core enumeration (if any).
-        embedded: The roles embedded in the element of each core class.
-        roles: The roles of each association.
-        link_attributes: The attributes of each association, as `stored`.
-        transfer_fields: The elements of the transfer of each core class.
-        attributed_links: The embedded associations with attributes, written in their role.
-        in_basket: The core classes with objects of their own in a basket.
-        written_roles: The role written of each embedded association.
-        foreign_fields: The fields of each core class which are not in the metamodel version.
+        runtime: The runtime classes of the metamodel version of the IMD.
     """
 
-    def __init__(self, builder: CoreSpecBuilder, classes: RuntimeClasses):
+    def __init__(self, runtime: ImdRuntime):
         """
         Args:
-            builder: The spec builder the runtime classes are built of.
-            classes: The runtime classes, built.
+            runtime: The runtime classes of the metamodel version of the IMD.
         """
-        self.builder = builder
-        self.classes = classes
-        self.core_classes = {
-            classes.classes[key]: core_class
-            for core_class in builder.encoding.core_classes.values()
-            if (key := builder.class_key(core_class)) in classes.classes
-        }
-        self.topics = {
-            classes.classes[key]: topic
-            for topic in Topic
-            if (key := f"{builder.topic_key(topic)}.{topic}TOPIC") in classes.classes
-        }
-        encoding = builder.encoding
-        self.stored: dict[type[CoreObject], list[StoredField]] = {}
-        self.embedded: dict[type[CoreObject], list[TransferField]] = {}
-        self.roles: dict[type[CoreObject], list[tuple[str, IlisMeta16Field]]] = {}
-        self.link_attributes: dict[type[CoreObject], list[StoredField]] = {}
-        self.transfer_fields: dict[type[CoreObject], list[TransferField]] = {}
-        self.attributed_links = set(encoding.embedded_links())
-        self.in_basket = {
-            core_class
-            for core_class in encoding.core_classes.values()
-            if encoding.in_basket(core_class)
-        }
-        self.foreign_fields = {
-            core_class: [
-                dataclass_field.name
-                for dataclass_field in fields(core_class)  # type: ignore[arg-type]
-                if (description := IlisMeta16Field.of(dataclass_field)) is not None
-                and builder.version not in description.versions
-            ]
-            for core_class in encoding.core_classes.values()
-        }
-        self.written_roles = {
-            core_class: embedding[0][1].name
-            for core_class in encoding.core_classes.values()
-            if (embedding := encoding.embedding(core_class))
-        }
-        for core_class in encoding.core_classes.values():
-            transfer_fields = encoding.transfer_fields(core_class)
-            self.transfer_fields[core_class] = transfer_fields
-            self.stored[core_class] = self.with_enumerations(
-                core_class,
-                [
-                    (field.name, field.description)
-                    for field in transfer_fields
-                    if not field.embedded
-                ],
-            )
-            self.embedded[core_class] = [field for field in transfer_fields if field.embedded]
-            self.roles[core_class] = encoding.roles(core_class)
-            self.link_attributes[core_class] = self.with_enumerations(
-                core_class, encoding.attributes(core_class)
-            )
-
-    @staticmethod
-    def with_enumerations(
-        core_class: type[CoreObject], fields: list[tuple[str, IlisMeta16Field]]
-    ) -> list[StoredField]:
-        """The fields with the core enumeration of each one, None if it has none."""
-        hints = get_type_hints(core_class)
-        return [
-            (name, description, CoreObjectBuilder.enumeration_of(hints[name]))
-            for name, description in fields
-        ]
-
-    @staticmethod
-    def enumeration_of(hint: Any) -> type[Enum] | None:
-        """The enumeration of a field, None if its values are of another type."""
-        value_type = CoreSpecBuilder.value_type(hint)
-        return (
-            value_type
-            if isinstance(value_type, type) and issubclass(value_type, Enum)
-            else None
-        )
-
-    @property
-    def version(self) -> MetamodelVersion:
-        """The metamodel version."""
-        return self.builder.version
+        self.runtime = runtime
 
     def baskets(self, transfer: Any) -> list[ImdBasket]:
         """
@@ -306,7 +73,7 @@ class CoreObjectBuilder:
         """
         baskets = []
         for runtime_basket in transfer.datasection.baskets:
-            basket = ImdBasket(runtime_basket.bid, self.topics[type(runtime_basket)])
+            basket = ImdBasket(runtime_basket.bid, self.runtime.topics[type(runtime_basket)])
             positions: dict[int, int] = {}
             for element in runtime_basket.elements:
                 core_object = self.core_object(element)
@@ -335,13 +102,13 @@ class CoreObjectBuilder:
         Raises:
             UnsupportedImdError: If the object is not a valid object of its core class.
         """
-        core_class = self.core_classes[type(element)]
-        values = self.values(self.stored[core_class], element)
+        core_class = self.runtime.core_classes[type(element)]
+        values = self.values(self.runtime.stored_fields(core_class), element)
         if issubclass(core_class, IdentifiedObject):
             values["oid"] = element.tid
         return self.create(core_class, values, getattr(element, "tid", None))
 
-    def values(self, fields: list[StoredField], element: Any) -> dict[str, Any]:
+    def values(self, fields: list[EnumeratedField], element: Any) -> dict[str, Any]:
         """The core values of the fields of a runtime object, without the empty ones."""
         return {
             name: value
@@ -393,7 +160,7 @@ class CoreObjectBuilder:
             The core value, None if it is none of the version.
         """
         if value not in enumeration._value2member_map_ or not description.has_value(
-            self.version, value
+            self.runtime.version, value
         ):
             return None
         return enumeration(value)
@@ -411,11 +178,13 @@ class CoreObjectBuilder:
         Yields:
             Each link object with its `order_pos`, None without one.
         """
-        for embedded in self.embedded[self.core_classes[type(element)]]:
-            reference = getattr(element, embedded.name)
-            if reference is None:
+        core_class = self.runtime.core_classes[type(element)]
+        for embedded in self.runtime.encoding.transfer_fields(core_class):
+            if not embedded.embedded:
                 continue
-            yield self.link(embedded, reference, carrier), reference.order_pos
+            reference = getattr(element, embedded.name)
+            if reference is not None:
+                yield self.link(embedded, reference, carrier), reference.order_pos
 
     def link(self, embedded: TransferField, reference: Any, carrier: CoreObject) -> CoreObject:
         """
@@ -436,22 +205,23 @@ class CoreObjectBuilder:
             name: ElementRef(reference.ref)
             if name == embedded.name
             else ElementRef(carrier.oid)  # type: ignore[attr-defined]
-            for name, _ in self.roles[association]
+            for name, _ in self.runtime.encoding.roles(association)
         }
         link = getattr(reference, "link", None)
         if link is not None:
-            values.update(self.values(self.link_attributes[association], link))
+            values.update(self.values(self.runtime.link_attributes(association), link))
         return self.create(association, values, None)
 
     def position(self, element: Any) -> int | None:
         """The `order_pos` of a link object, None for any other object or without one."""
-        core_class = self.core_classes[type(element)]
-        if self.builder.encoding.description(core_class).kind != ClassKind.ASSOCIATION:
+        core_class = self.runtime.core_classes[type(element)]
+        encoding = self.runtime.encoding
+        if encoding.description(core_class).kind != ClassKind.ASSOCIATION:
             return None
         return next(
             (
                 reference.order_pos
-                for name, _ in self.roles[core_class]
+                for name, _ in encoding.roles(core_class)
                 if (reference := getattr(element, name)) is not None
                 and reference.order_pos is not None
             ),
@@ -470,19 +240,11 @@ class CoreObjectBuilder:
         """
         groups: dict[tuple, list[int]] = {}
         for index in positions:
-            groups.setdefault(self.ordered_by(objects[index]), []).append(index)
+            groups.setdefault(self.runtime.ordered_by(objects[index]), []).append(index)
         for indices in groups.values():
             in_order = [objects[index] for index in sorted(indices, key=positions.__getitem__)]
             for index, link in zip(indices, in_order, strict=True):
                 objects[index] = link
-
-    def ordered_by(self, link: CoreObject) -> tuple:
-        """The association and the objects of its roles which are not ORDERED."""
-        return (type(link),) + tuple(
-            getattr(link, name)
-            for name, description in self.roles[type(link)]
-            if not description.ordered
-        )
 
     @staticmethod
     def create(core_class: type[CoreObject], values: dict[str, Any], tid: str | None) -> Any:
@@ -500,8 +262,7 @@ class CoreObjectBuilder:
 
 class ImdReader:
     """
-    Reads IMDs into core objects, see the module docstring. The runtime classes of a
-    metamodel version are built once and shared by all readers.
+    Reads IMDs into core objects, see the module docstring.
 
     Usage:
         imd = ImdReader(strict=False, check_sender=False).read("old.imd")
@@ -511,8 +272,6 @@ class ImdReader:
             version does not know fails. Otherwise they are skipped.
         check_sender: If IMDs of ili2c older than 5.6.9 are rejected (D7).
     """
-
-    _builders: ClassVar[dict[MetamodelVersion, CoreObjectBuilder]] = {}
 
     STRICT: ClassVar[ParserConfig] = ParserConfig(
         fail_on_unknown_properties=True,
@@ -529,17 +288,6 @@ class ImdReader:
         """
         self.strict = strict
         self.check_sender = check_sender
-
-    @classmethod
-    def builder(cls, version: MetamodelVersion) -> CoreObjectBuilder:
-        """The builder of the core objects of a metamodel version, built at the first use."""
-        if version not in cls._builders:
-            spec_builder = CoreSpecBuilder.of(version)(f"imd_{version.name.lower()}")
-            classes = RuntimeClasses(
-                spec_builder.name, spec_builder.build(), spec_builder.transfer
-            ).build()
-            cls._builders[version] = CoreObjectBuilder(spec_builder, classes)
-        return cls._builders[version]
 
     @staticmethod
     def candidates(sender: Sender) -> list[MetamodelVersion]:
@@ -587,8 +335,8 @@ class ImdReader:
                 f"{path}: content of no known version of {CoreSpecBuilder.model_name}: {error}"
             ) from error
 
+    @staticmethod
     def read_as(
-        self,
         path: str | Path,
         version: MetamodelVersion,
         header: ImdHeader,
@@ -606,6 +354,6 @@ class ImdReader:
         Returns:
             The IMD with its core objects.
         """
-        builder = self.builder(version)
-        transfer = builder.classes.read(path, XsdataBackend(parser_config=parser_config))
-        return Imd(version, header, builder.baskets(transfer))
+        runtime = ImdRuntime.of(version)
+        transfer = runtime.classes.read(path, XsdataBackend(parser_config=parser_config))
+        return Imd(version, header, CoreObjectBuilder(runtime).baskets(transfer))

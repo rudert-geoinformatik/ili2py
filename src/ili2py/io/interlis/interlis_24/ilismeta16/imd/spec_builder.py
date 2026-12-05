@@ -221,7 +221,7 @@ class CoreSpecBuilder:
             core_class: The core class.
         """
         key = self.class_key(core_class)
-        base = self.encoding.base(core_class)
+        base = core_class.ilismeta16_base()
         spec = self.declare(
             key,
             bases=["{" + self.class_key(base) + "}"] if base else [],
@@ -264,7 +264,7 @@ class CoreSpecBuilder:
 
     def reference_of(self, element: TransferField) -> str:
         """The key of the class of a reference, an embedded link has its own."""
-        if element.embedded and element.owner in self.encoding.embedded_links():
+        if element.embedded and self.encoding.has_link(element.owner):
             return self.link_reference(element.owner)
         return self.reference
 

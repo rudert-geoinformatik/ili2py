@@ -1,6 +1,7 @@
 """
 Writes core objects as an IMD, the inverse of `reader`: each core object becomes the runtime
-object of its class (the runtime classes the reader uses), the runtime classes write the XTF.
+object of its class (`runtime.ImdRuntime`, shared with the reader), the runtime classes write
+the XTF.
 The OID becomes the tid, an `ElementRef` a reference, the link object of an embedded
 association its role in the object of the other role (refman 2.4, 4.3.9.1).
 
@@ -51,13 +52,9 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.classes im
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.easy_transfer import (
     TransferElement,
 )
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.encoding import TransferField
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.reader import (
-    CoreObjectBuilder,
-    Imd,
-    ImdBasket,
-    ImdReader,
-)
+from ili2py.io.interlis.interlis_24.ilismeta16.imd.encoding import ImdEncoding, TransferField
+from ili2py.io.interlis.interlis_24.ilismeta16.imd.runtime import ImdRuntime
+from ili2py.io.interlis.interlis_24.ilismeta16.imd.transfer import Imd, ImdBasket
 
 
 class ImdContentError(ValueError):
@@ -85,19 +82,19 @@ class RuntimeObjectBuilder:
     Turns the core objects of one basket into runtime objects, see the module docstring.
 
     Attributes:
-        core: The builder of the reader, it knows the runtime classes and the encoding.
+        runtime: The runtime classes of the metamodel version of the IMD.
         basket: The basket.
         embedded: The link object of each embedded role.
         positions: The `order_pos` of each link object of an ORDERED role, key is its id.
     """
 
-    def __init__(self, core: CoreObjectBuilder, basket: ImdBasket):
+    def __init__(self, runtime: ImdRuntime, basket: ImdBasket):
         """
         Args:
-            core: The builder of the reader of the metamodel version.
+            runtime: The runtime classes of the metamodel version of the IMD.
             basket: The basket to write.
         """
-        self.core = core
+        self.runtime = runtime
         self.basket = basket
         self.embedded: dict[EmbeddedKey, CoreObject] = {}
         self.positions: dict[int, int] = {}
@@ -105,13 +102,9 @@ class RuntimeObjectBuilder:
         self.number_ordered()
 
     @property
-    def encoding(self):
+    def encoding(self) -> ImdEncoding:
         """The encoding of the metamodel version."""
-        return self.core.builder.encoding
-
-    def runtime_class(self, key: str) -> type:
-        """The runtime class of a key."""
-        return self.core.classes.classes[key]
+        return self.runtime.encoding
 
     # what the core does not hold
 
@@ -126,12 +119,12 @@ class RuntimeObjectBuilder:
         for core_object in self.basket.objects:
             self.check(core_object)
             association = type(core_object)
-            written = self.core.written_roles.get(association)
+            written = self.encoding.written_role(association)
             if written is None:
                 continue
             carrier = next(
                 getattr(core_object, name)
-                for name, _ in self.core.roles[association]
+                for name, _ in self.encoding.roles(association)
                 if name != written
             )
             key = EmbeddedKey(carrier.oid, association, written)
@@ -150,9 +143,9 @@ class RuntimeObjectBuilder:
         counts: dict[tuple, int] = defaultdict(int)
         transfer_order: dict[tuple[str, str], int] = {}
         for core_object in self.basket.objects:
-            if not self.has_ordered_role(type(core_object)):
+            if not self.runtime.has_ordered_role(type(core_object)):
                 continue
-            owner = self.core.ordered_by(core_object)
+            owner = self.runtime.ordered_by(core_object)
             counts[owner] += 1
             self.positions[id(core_object)] = counts[owner]
             if isinstance(core_object, TransferElement):
@@ -173,18 +166,12 @@ class RuntimeObjectBuilder:
             ImdContentError: If the object can not be written in the version.
         """
         core_class = type(core_object)
-        version = self.core.version
-        if core_class not in self.core.transfer_fields:
+        version = self.runtime.version
+        if not self.encoding.has_class(core_class):
             raise ImdContentError(f"{core_class.__name__} is no class of {version}")
-        for name in self.core.foreign_fields[core_class]:
+        for name in self.encoding.foreign_fields(core_class):
             if getattr(core_object, name) not in (None, []):
                 raise ImdContentError(f"{core_class.__name__}.{name} is no field of {version}")
-
-    def has_ordered_role(self, core_class: type[CoreObject]) -> bool:
-        """If the class is an association with an ORDERED role."""
-        return any(
-            description.ordered for _, description in self.core.roles.get(core_class, [])
-        )
 
     def tid(self, core_object: CoreObject) -> str | None:
         """
@@ -202,13 +189,12 @@ class RuntimeObjectBuilder:
 
     def runtime_basket(self) -> Any:
         """The runtime basket with the objects of the basket, the embedded links in them."""
-        topic = self.basket.topic
-        basket_class = self.runtime_class(f"{self.core.builder.topic_key(topic)}.{topic}TOPIC")
+        basket_class = self.runtime.runtime_class(self.runtime.basket_key(self.basket.topic))
         return basket_class(
             elements=[
                 self.runtime_object(core_object)
                 for core_object in self.basket.objects
-                if type(core_object) in self.core.in_basket
+                if self.encoding.in_basket(type(core_object))
             ],
             bid=self.basket.bid,
         )
@@ -227,12 +213,12 @@ class RuntimeObjectBuilder:
         core_class = type(core_object)
         values = {
             field.name: self.value(core_object, field)
-            for field in self.core.transfer_fields[core_class]
+            for field in self.encoding.transfer_fields(core_class)
         }
         tid = self.tid(core_object)
         if tid is not None:
             values["tid"] = tid
-        return self.runtime_class(self.core.builder.class_key(core_class))(**values)
+        return self.runtime.runtime_class_of(core_class)(**values)
 
     def value(self, core_object: CoreObject, field: TransferField) -> Any:
         """The runtime value of an element of the transfer of a core object, None if empty."""
@@ -250,25 +236,21 @@ class RuntimeObjectBuilder:
         if kind == FieldKind.STRUCTURE:
             return self.structure(field, value)
         if isinstance(value, Enum):
-            if not field.description.has_value(self.core.version, value.value):
+            if not field.description.has_value(self.runtime.version, value.value):
                 raise ImdContentError(
                     f"{field.owner.__name__}.{field.name}: '{value.value}' is no value of "
-                    f"{self.core.version}"
+                    f"{self.runtime.version}"
                 )
-            owner_key = self.core.builder.class_key(field.owner)
-            return self.runtime_class(f"{owner_key}.{type(value).__name__}")(value.value)
+            return self.runtime.enumeration_class(field.owner, type(value))(value.value)
         return value
 
     def reference(self, value: ElementRef, position: int | None) -> Any:
         """A reference to an element, with its position if ORDERED."""
-        return self.runtime_class(self.core.builder.reference)(
-            ref=value.oid, order_pos=position
-        )
+        return self.runtime.reference_class()(ref=value.oid, order_pos=position)
 
     def structure(self, field: TransferField, value: Any) -> Any:
         """The element of a structure attribute holding the structure elements."""
-        owner_key = self.core.builder.class_key(field.owner)
-        wrapper = self.runtime_class(f"{owner_key}.{field.name}Struct")
+        wrapper = self.runtime.structure_class(field.owner, field.name)
         items = value if isinstance(value, list) else [value]
         for item in items:
             self.check(item)
@@ -287,14 +269,14 @@ class RuntimeObjectBuilder:
             return None
         reference = getattr(link, field.name)
         position = self.positions.get(id(link))
-        if field.owner not in self.core.attributed_links:
+        if not self.encoding.has_link(field.owner):
             return self.reference(reference, position)
         attributes = {
             name: self.value(link, TransferField(name, description, field.owner))
-            for name, description, _ in self.core.link_attributes[field.owner]
+            for name, description in self.encoding.attributes(field.owner)
         }
-        link_class = self.runtime_class(self.core.builder.class_key(field.owner))
-        return self.runtime_class(self.core.builder.link_reference(field.owner))(
+        link_class = self.runtime.runtime_class_of(field.owner)
+        return self.runtime.reference_class(field.owner)(
             ref=reference.oid,
             order_pos=position,
             # ili2c writes no link element without values
@@ -306,17 +288,17 @@ class RuntimeObjectBuilder:
 
 class ImdWriter:
     """
-    Writes an IMD of core objects, see the module docstring. It uses the runtime classes of
-    the reader of the metamodel version.
+    Writes an IMD of core objects, see the module docstring.
 
     Usage:
         ImdWriter().write(imd, out)
     """
 
     @staticmethod
-    def namespaces(model_name: str, namespace: str) -> dict[str | None, str]:
+    def namespaces(runtime: ImdRuntime) -> dict[str | None, str]:
         """The prefixes ili2c writes: `ili` and the model name."""
-        return {"ili": interlis_24.namespace_map["ili"], model_name: namespace}
+        builder = runtime.builder
+        return {"ili": interlis_24.namespace_map["ili"], builder.model_name: builder.namespace}
 
     def write(self, imd: Imd, out: TextIOBase) -> None:
         """
@@ -325,26 +307,23 @@ class ImdWriter:
         Args:
             imd: The IMD with its core objects.
             out: The text stream to write to.
+
+        Raises:
+            ImdContentError: If a core object can not be written in the metamodel version.
         """
-        core = ImdReader.builder(imd.version)
-        builder = core.builder
-        runtime = core.classes.classes
-        name = builder.name
-        header = runtime[f"{name}.xtf_opening.HeaderSection"](
-            models=runtime[f"{name}.xtf_opening.ModelsType"](
-                choice=[
-                    runtime[f"{name}.xtf_opening.Model"](name=model)
-                    for model in imd.header.models
-                ]
+        runtime = ImdRuntime.of(imd.version)
+        envelope = runtime.envelope_class
+        header = envelope("HeaderSection")(
+            models=envelope("ModelsType")(
+                choice=[envelope("Model")(name=model) for model in imd.header.models]
             ),
             sender=imd.header.sender.value,
         )
-        data = runtime[f"{name}.xtf_opening.DataSection"](
+        data = envelope("DataSection")(
             baskets=[
-                RuntimeObjectBuilder(core, basket).runtime_basket() for basket in imd.baskets
+                RuntimeObjectBuilder(runtime, basket).runtime_basket()
+                for basket in imd.baskets
             ]
         )
-        transfer = core.classes.transfer(headersection=header, datasection=data)
-        core.classes.write(
-            transfer, out, self.namespaces(builder.model_name, builder.namespace)
-        )
+        transfer = runtime.classes.transfer(headersection=header, datasection=data)
+        runtime.classes.write(transfer, out, self.namespaces(runtime))
