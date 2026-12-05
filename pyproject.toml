@@ -170,12 +170,3 @@ show_error_codes = true
 # no stubs available; PIL and cairosvg are only installed with the docs group
 module = ["autoflake", "cairosvg", "PIL", "PIL.*"]
 ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-# INTERLIS 2.3 XTF reader: broken since the IMD reader switched to xsdata (d285e48), it is
-# written against the old hand-written ModelData. To be rewritten, see PLAN-interlis23-reader.md
-module = [
-    "ili2py.interfaces.interlis.interlis_23.generator",
-    "ili2py.readers.interlis_23.xtf.xsdata",
-]
-ignore_errors = true

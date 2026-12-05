@@ -43,7 +43,7 @@ class RuntimeClasses:
     """
     Classes built at runtime from specs, flat in one module. Where the specs come from is the
     business of the subclass or of the caller, e.g. the models of an IMD (`RuntimeLibrary`) or
-    the core classes of IlisMeta16 (`ilismeta16_core.imd`).
+    the core classes of IlisMeta16 (`io.interlis.interlis_24.ilismeta16.imd`).
 
     The classes are registered in a module (`sys.modules`) while they are built, so the
     annotations can be resolved. The module offers the converters of the special types and the
