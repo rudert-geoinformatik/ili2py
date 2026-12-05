@@ -12,7 +12,10 @@ DOCS_CONFIGURATION = docs/mkdocs.yml
 # Package name
 PACKAGE = ili2py
 
-TEST_MODEL_TARGETS = $(patsubst %.ili,%.imd,$(shell find tests/data/models tests/data/handwritten -type f -name "*.ili"))
+# the models a test model imports which are in no repository are in `imports/` beside it, only
+# the test model itself is compiled
+TEST_MODEL_IMPORTS = imports
+TEST_MODEL_TARGETS = $(patsubst %.ili,%.imd,$(shell find tests/data/models tests/data/handwritten -type f -name "*.ili" -not -path "*/$(TEST_MODEL_IMPORTS)/*"))
 
 # IlisMeta16 2022-10-10 compiled by ili2c, oracle of the metamodel (tests/data/ilismeta16/README.md)
 ILISMETA16_DIR = tests/data/ilismeta16
@@ -20,7 +23,7 @@ ILISMETA16_ILI = $(ILISMETA16_DIR)/IlisMeta16.ili
 ILISMETA16_IMD = $(ILISMETA16_DIR)/IlisMeta16.imd
 ILISMETA16_XSD = $(ILISMETA16_DIR)/IlisMeta16.xsd
 
-# ili2c (IMD generation, tests/data/Makefile)
+# ili2c (IMD generation of the test models, test-imd)
 ILI2C_VERSION ?= 5.6.9
 ILI2C_URL ?= https://downloads.interlis.ch/ili2c/ili2c-$(ILI2C_VERSION).zip
 ILI2C_DIR = build/ili2c-$(ILI2C_VERSION)
@@ -109,7 +112,9 @@ $(ILIVALIDATOR_JAR): $(ILIVALIDATOR_ZIP)
 	touch $@
 
 $(TEST_MODEL_TARGETS): %.imd: %.ili | ili2c
-	$(ILI2C_EXECUTABLE) -oIMD16 --out "$@" "$<"
+	$(ILI2C_EXECUTABLE) -oIMD16 \
+		$(if $(wildcard $(dir $<)$(TEST_MODEL_IMPORTS)),--modeldir "%ILI_DIR;$(abspath $(dir $<)$(TEST_MODEL_IMPORTS));http://models.interlis.ch/") \
+		--out "$@" "$<"
 
 $(ILISMETA16_IMD): $(ILISMETA16_ILI) | ili2c
 	$(ILI2C_EXECUTABLE) -oIMD16 --out "$@" "$<"
