@@ -17,7 +17,10 @@ Usage:
 
 from dataclasses import dataclass
 
-from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili import model_data  # noqa: F401
+from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili import (  # noqa: F401
+    model_data,
+    model_translation,
+)
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     ClassKind,
     CoreObject,
@@ -200,6 +203,14 @@ class ImdEncoding:
         base = self.base(core_class)
         inherited = self.transfer_fields(base) if base else []
         return inherited + self.own_transfer_fields(core_class)
+
+    def has_tid(self, core_class: type[CoreObject]) -> bool:
+        """
+        If the objects of the class have a tid: every object of a class, a NO OID one too
+        (valid within the transfer only), a link object only with an OID (refman 2.4, 4.3.7).
+        """
+        description = self.description(core_class)
+        return description.kind == ClassKind.CLASS or description.oid
 
     def in_basket(self, core_class: type[CoreObject]) -> bool:
         """If the objects of the class are elements of the basket of its topic."""

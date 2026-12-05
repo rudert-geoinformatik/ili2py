@@ -27,7 +27,6 @@ from ili2py.interfaces.interlis import interlis_24
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     CoreObject,
     FieldKind,
-    IdentifiedObject,
     IlisMeta16Field,
     MetamodelVersion,
     Topic,
@@ -215,7 +214,7 @@ class CoreSpecBuilder:
     def core_class(self, core_class: type[CoreObject]) -> None:
         """
         The spec of a core class with the elements of the transfer it adds to its base: the
-        tid if it is the first class with an OID, then the elements in the order of the
+        tid if it is the first class with one, then the elements in the order of the
         transfer.
 
         Args:
@@ -228,9 +227,7 @@ class CoreSpecBuilder:
             bases=["{" + self.class_key(base) + "}"] if base else [],
             meta={"namespace": self.namespace},
         )
-        if issubclass(core_class, IdentifiedObject) and not (
-            base and issubclass(base, IdentifiedObject)
-        ):
+        if self.encoding.has_tid(core_class) and not (base and self.encoding.has_tid(base)):
             spec.fields.append(
                 FieldSpec.attribute("tid", "tid", self.ili_namespace, "str | None")
             )
