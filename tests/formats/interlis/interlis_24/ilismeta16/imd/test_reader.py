@@ -1,5 +1,7 @@
 import pytest
 
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.reader import ImdReader
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.transfer import UnsupportedImdError
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     ElementRef,
     MetamodelVersion,
@@ -12,8 +14,6 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.references
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_translation.translations import (  # noqa: E501
     Translation,
 )
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.reader import ImdReader
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.transfer import UnsupportedImdError
 
 
 class TestReadStrictly:

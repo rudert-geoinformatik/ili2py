@@ -1,5 +1,13 @@
 import pytest
 
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.reader import ImdReader
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.transfer import (
+    Imd,
+    ImdBasket,
+    ImdHeader,
+    Sender,
+)
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.writer import ImdContentError
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     ElementRef,
     MetamodelVersion,
@@ -13,14 +21,6 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.constraint
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.expressions import (
     PathOrInspFactor,
 )
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.reader import ImdReader
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.transfer import (
-    Imd,
-    ImdBasket,
-    ImdHeader,
-    Sender,
-)
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.writer import ImdContentError
 
 
 class TestRoundTrip:

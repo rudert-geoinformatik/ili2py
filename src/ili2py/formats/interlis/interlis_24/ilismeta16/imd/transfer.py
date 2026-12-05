@@ -15,13 +15,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar
 
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.spec_builder import CoreSpecBuilder
 from ili2py.interfaces.interlis import interlis_24
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     CoreObject,
     MetamodelVersion,
     Topic,
 )
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.spec_builder import CoreSpecBuilder
 
 
 class UnsupportedImdError(ValueError):

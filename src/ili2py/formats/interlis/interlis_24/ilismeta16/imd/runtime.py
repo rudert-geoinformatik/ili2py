@@ -16,14 +16,14 @@ Usage:
 from enum import Enum
 from typing import Any, ClassVar, get_type_hints
 
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.encoding import ImdEncoding, NamedField
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.spec_builder import CoreSpecBuilder
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     CoreObject,
     IlisMeta16Field,
     MetamodelVersion,
     Topic,
 )
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.encoding import ImdEncoding, NamedField
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.spec_builder import CoreSpecBuilder
 from ili2py.readers.xtf.runtime import RuntimeClasses
 
 # a field with the core enumeration of its values, None if they are of another type

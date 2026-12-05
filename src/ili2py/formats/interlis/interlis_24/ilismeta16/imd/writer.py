@@ -41,6 +41,12 @@ from enum import Enum
 from io import TextIOBase
 from typing import Any
 
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.encoding import (
+    ImdEncoding,
+    TransferField,
+)
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.runtime import ImdRuntime
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.transfer import Imd, ImdBasket
 from ili2py.interfaces.interlis import interlis_24
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     CoreObject,
@@ -52,9 +58,6 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.classes im
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.easy_transfer import (
     TransferElement,
 )
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.encoding import ImdEncoding, TransferField
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.runtime import ImdRuntime
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.transfer import Imd, ImdBasket
 
 
 class ImdContentError(ValueError):

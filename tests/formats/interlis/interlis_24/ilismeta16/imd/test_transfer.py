@@ -1,6 +1,6 @@
 import pytest
 
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.transfer import (
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.transfer import (
     ImdHeader,
     Sender,
     UnsupportedImdError,

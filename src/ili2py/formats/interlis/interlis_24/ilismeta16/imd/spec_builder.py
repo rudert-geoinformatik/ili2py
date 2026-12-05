@@ -23,6 +23,10 @@ import types
 from enum import Enum
 from typing import Any, ClassVar, Union, get_args, get_origin, get_type_hints
 
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.encoding import (
+    ImdEncoding,
+    TransferField,
+)
 from ili2py.interfaces.interlis import interlis_24
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     CoreObject,
@@ -31,7 +35,6 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     MetamodelVersion,
     Topic,
 )
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.encoding import ImdEncoding, TransferField
 from ili2py.readers.xtf.specs import ChoiceSpec, ClassSpec, FieldSpec, MemberSpec
 
 

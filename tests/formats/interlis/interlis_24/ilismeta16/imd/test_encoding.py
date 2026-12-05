@@ -1,4 +1,4 @@
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.runtime import ImdRuntime
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.runtime import ImdRuntime
 
 
 class TestConformityWithIlisMeta16:

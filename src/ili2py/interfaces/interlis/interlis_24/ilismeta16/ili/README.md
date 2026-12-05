@@ -14,7 +14,7 @@ tells the versions it belongs to, the core itself does not split.
 ```mermaid
 flowchart LR
     core["core<br/>interfaces/.../ilismeta16/ili<br/>what IlisMeta16 defines"]
-    imd["IMD layer<br/>io/.../ilismeta16/imd<br/>how an IMD encodes it"]
+    imd["IMD layer<br/>formats/.../ilismeta16/imd<br/>how an IMD encodes it"]
     cortex["Cortex<br/>navigation and queries"]
     imd --> core
     cortex --> core
@@ -24,7 +24,7 @@ flowchart LR
   values, values derived from the element itself, invariants (an ABSTRACT class has no
   objects). Identity is the OID, a reference or role holds an `ElementRef`, every association
   is a class of its own, ORDERED is the order of the link objects.
-- **IMD layer** (`io.interlis.interlis_24.ilismeta16.imd`): everything of the transfer, computed
+- **IMD layer** (`formats.interlis.interlis_24.ilismeta16.imd`): everything of the transfer, computed
   from the core after refman 2.4, 4.3.7 and 4.3.9: tid, embedding of associations, transfer
   order, `order_pos`, the metamodel version of an IMD. It uses the core, never the other way
   round.

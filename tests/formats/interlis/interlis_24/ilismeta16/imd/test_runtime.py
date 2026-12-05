@@ -1,3 +1,4 @@
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.runtime import ImdRuntime
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     ElementRef,
     MetamodelVersion,
@@ -7,7 +8,6 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.classes im
     ClassAttr,
 )
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.models import Model
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.runtime import ImdRuntime
 
 
 class TestImdRuntime:

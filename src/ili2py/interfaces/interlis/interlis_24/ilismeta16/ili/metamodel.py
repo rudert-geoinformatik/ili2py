@@ -12,7 +12,7 @@ The core holds what the metamodel defines, nothing of the transfer: an object is
 its OID, a reference or role holds the OID of the element (`ElementRef`), an association is a
 class of its own, also when the IMD embeds it in the object of one role. How an IMD encodes it
 (tid, embedding, order of the transfer, `order_pos`) is told by
-`io.interlis.interlis_24.ilismeta16.imd.encoding`.
+`formats.interlis.interlis_24.ilismeta16.imd.encoding`.
 
 Both are kept per metamodel version (`MetamodelVersion`): a field (or class) names the versions
 it belongs to and its name in a version, where it differs. The core itself does not split.

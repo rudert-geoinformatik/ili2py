@@ -4,6 +4,10 @@ from pathlib import Path
 
 import pytest
 
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.encoding import ImdEncoding
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.reader import ImdReader
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.transfer import Imd
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.writer import ImdWriter
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     CoreObject,
     IdentifiedObject,
@@ -29,10 +33,6 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.references
     AssocRole,
     Role,
 )
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.encoding import ImdEncoding
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.reader import ImdReader
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.transfer import Imd
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.writer import ImdWriter
 
 
 class MetamodelOracle:

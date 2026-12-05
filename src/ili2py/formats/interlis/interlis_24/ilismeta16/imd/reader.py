@@ -24,6 +24,19 @@ from typing import Any, ClassVar
 from xsdata.exceptions import ParserError
 from xsdata.formats.dataclass.parsers.config import ParserConfig
 
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.encoding import TransferField
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.runtime import (
+    EnumeratedField,
+    ImdRuntime,
+)
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.spec_builder import CoreSpecBuilder
+from ili2py.formats.interlis.interlis_24.ilismeta16.imd.transfer import (
+    Imd,
+    ImdBasket,
+    ImdHeader,
+    Sender,
+    UnsupportedImdError,
+)
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     ClassKind,
     CoreObject,
@@ -32,16 +45,6 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     IdentifiedObject,
     IlisMeta16Field,
     MetamodelVersion,
-)
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.encoding import TransferField
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.runtime import EnumeratedField, ImdRuntime
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.spec_builder import CoreSpecBuilder
-from ili2py.io.interlis.interlis_24.ilismeta16.imd.transfer import (
-    Imd,
-    ImdBasket,
-    ImdHeader,
-    Sender,
-    UnsupportedImdError,
 )
 from ili2py.readers.xtf.xsdata_backend import XsdataBackend
 
