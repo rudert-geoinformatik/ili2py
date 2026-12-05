@@ -1,6 +1,7 @@
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from pathlib import Path
+from typing import TypeVar
 
 import pytest
 
@@ -14,6 +15,7 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.metamodel import (
     MetamodelVersion,
 )
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.classes import (
+    AttrOrParam,
     AttrOrParamType,
     Class,
     ClassAttr,
@@ -22,6 +24,7 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.easy_trans
     TransferElement,
 )
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.enumerations import (
+    EnumNode,
     EnumType,
     SubNode,
     TopNode,
@@ -29,24 +32,27 @@ from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.enumeratio
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.meta_elements import (
     Inheritance,
 )
+from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.models import Type
 from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.references_and_associations import (  # noqa: E501
     AssocRole,
     Role,
 )
+
+Element = TypeVar("Element", bound=CoreObject)
 
 
 class MetamodelOracle:
     """
     IlisMeta16 as ili2c describes it in the IMD of the metamodel itself, read with the
     `ImdReader`: the oracle the core and its encoding are compared with. It only follows the
-    links the comparison needs, it is no model graph.
+    links the comparison needs, it is no `Cortex`.
     """
 
     topics = ("ModelData", "ModelTranslation")
 
     def __init__(self, version: MetamodelVersion, imd: Imd):
         self.version = version
-        self.objects: dict[str, CoreObject] = {}
+        self.objects: dict[str, IdentifiedObject] = {}
         self.links: dict[type, list[CoreObject]] = defaultdict(list)
         for element in imd.objects():
             if isinstance(element, IdentifiedObject):
@@ -70,8 +76,18 @@ class MetamodelOracle:
     def oid(self, class_name: str) -> str:
         return self.class_oids[class_name]
 
+    def element(self, oid: str, element_type: type[Element]) -> Element:
+        # the object of an OID, of the class the link leads to
+        element = self.objects[oid]
+        assert isinstance(element, element_type)
+        return element
+
+    def links_of(self, association: type[Element]) -> list[Element]:
+        # the link objects of an association in the order of the IMD
+        return self.links[association]  # type: ignore[return-value]
+
     def classes(self) -> dict[str, Class]:
-        return {name: self.objects[oid] for name, oid in self.class_oids.items()}  # type: ignore[misc]
+        return {name: self.element(oid, Class) for name, oid in self.class_oids.items()}
 
     def in_basket(self, class_name: str) -> bool:
         # objects of their own: a concrete class or an association which is not embedded
@@ -82,39 +98,36 @@ class MetamodelOracle:
 
     def super_of(self, class_name: str) -> str | None:
         oid = self.oid(class_name)
-        supers = [link.Super.oid for link in self.links[Inheritance] if link.Sub.oid == oid]
+        supers = [link.Super.oid for link in self.links_of(Inheritance) if link.Sub.oid == oid]
         return self.name(supers[0]) if supers else None
 
-    def attributes(self, class_name: str) -> list[CoreObject]:
+    def attributes(self, class_name: str) -> list[AttrOrParam]:
         # the own attributes in the order of their definition (ClassAttr is ORDERED), an
         # EXTENDED one is an attribute of the class too
         oid = self.oid(class_name)
         return [
-            self.objects[link.ClassAttribute.oid]
-            for link in self.links[ClassAttr]
+            self.element(link.ClassAttribute.oid, AttrOrParam)
+            for link in self.links_of(ClassAttr)
             if link.AttrParent.oid == oid
         ]
 
-    def is_extended(self, element: CoreObject) -> bool:
+    def is_extended(self, element: IdentifiedObject) -> bool:
         # if the element extends another one, e.g. an EXTENDED attribute
-        return any(
-            link.Sub.oid == element.oid  # type: ignore[attr-defined]
-            for link in self.links[Inheritance]
-        )
+        return any(link.Sub.oid == element.oid for link in self.links_of(Inheritance))
 
-    def type_of(self, attribute: CoreObject) -> CoreObject:
+    def type_of(self, attribute: AttrOrParam) -> Type:
         return next(
-            self.objects[link.Type.oid]
-            for link in self.links[AttrOrParamType]
-            if link.AttrOrParam.oid == attribute.oid  # type: ignore[attr-defined]
+            self.element(link.Type.oid, Type)
+            for link in self.links_of(AttrOrParamType)
+            if link.AttrOrParam.oid == attribute.oid
         )
 
-    def roles(self, class_name: str) -> list[CoreObject]:
+    def roles(self, class_name: str) -> list[Role]:
         # the roles of an association in the order of their definition (AssocRole is ORDERED)
         oid = self.oid(class_name)
         return [
-            self.objects[link.Role.oid]
-            for link in self.links[AssocRole]
+            self.element(link.Role.oid, Role)
+            for link in self.links_of(AssocRole)
             if link.Association.oid == oid
         ]
 
@@ -130,7 +143,7 @@ class MetamodelOracle:
         oid = self.oid(class_name)
         return [
             self.name(link.TransferElement.oid)
-            for link in self.links[TransferElement]
+            for link in self.links_of(TransferElement)
             if link.TransferClass.oid == oid and link.TransferElement.oid not in skipped
         ]
 
@@ -149,10 +162,10 @@ class MetamodelOracle:
 
         def walk(node_oids: list[str], prefix: str) -> None:
             for node_oid in node_oids:
-                name = self.objects[node_oid].Name  # type: ignore[attr-defined]
+                name = self.element(node_oid, EnumNode).Name
                 children = [
                     link.Node.oid
-                    for link in self.links[SubNode]
+                    for link in self.links_of(SubNode)
                     if link.ParentNode.oid == node_oid
                 ]
                 if name == "TOP":
@@ -165,7 +178,7 @@ class MetamodelOracle:
         walk(
             [
                 link.TopNode.oid
-                for link in self.links[TopNode]
+                for link in self.links_of(TopNode)
                 if link.EnumType.oid == enum_type.oid
             ],
             "",

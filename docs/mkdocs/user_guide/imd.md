@@ -6,21 +6,32 @@ into an IMD.
 
 ```python
 from ili2py.formats.interlis.interlis_24.ilismeta16.imd.reader import ImdReader
-from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.classes import Class, ClassAttr
+from ili2py.interfaces.interlis.interlis_24.ilismeta16.ili.model_data.classes import (
+    Class,
+    ClassAttr,
+)
 
 imd = ImdReader().read("SZ_Waldreservate_V3.imd")
-imd.version            # MetamodelVersion.V2024_01_10_CEIS, ili2c writes its own variant of IlisMeta16
-imd.header.sender      # Sender(tool='ili2c', version=(5, 6, 9), ...)
+imd.version  # MetamodelVersion.V2024_01_10_CEIS, ili2c writes its own variant of IlisMeta16
+imd.header.sender  # Sender(tool='ili2c', version=(5, 6, 9), ...)
+# MODEL.INTERLIS ModelData, MODEL.SZ_Waldreservate_V3 ModelData
 for basket in imd.baskets:
-    print(basket.bid, basket.topic)   # MODEL.INTERLIS ModelData, MODEL.SZ_Waldreservate_V3 ModelData
+    print(basket.bid, basket.topic)
 
 # the objects are the core objects, an object of a class is identified by its OID
-entry = next(element for element in imd.objects() if isinstance(element, Class)
-             and element.oid == "SZ_Waldreservate_V3.Stammdaten.Katalogeintrag")
+entry = next(
+    element
+    for element in imd.objects()
+    if isinstance(element, Class)
+    and element.oid == "SZ_Waldreservate_V3.Stammdaten.Katalogeintrag"
+)
 
 # an association is a class of its own, its objects link the elements by their OID
-attributes = [link.ClassAttribute.oid for link in imd.objects()
-              if isinstance(link, ClassAttr) and link.AttrParent.oid == entry.oid]
+attributes = [
+    link.ClassAttribute.oid
+    for link in imd.objects()
+    if isinstance(link, ClassAttr) and link.AttrParent.oid == entry.oid
+]
 # ['SZ_Waldreservate_V3.Stammdaten.Katalogeintrag.Code', '...Name', '...SortierNr', '...Bemerkung']
 ```
 
