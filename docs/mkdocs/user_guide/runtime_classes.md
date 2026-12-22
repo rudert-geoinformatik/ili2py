@@ -17,6 +17,7 @@ constraints, `geom_*`), enumerations, domain types and geometry classes. A tool 
 |--------------------|-------------------------------------------------------|-------------------------------------------------------|
 | Create             | `ili2py python-classes -i Model.imd -o out -l model`  | `RuntimeLibrary.from_imd("Model.imd", "model")`       |
 | Read               | `XsdataBackend().read("data.xtf", Transfer)`          | `library.read("data.xtf")`                            |
+| Read one by one    | `XsdataBackend().objects("data.xtf", Transfer)`       | `library.objects("data.xtf")`                         |
 | Get a class        | `from model.Model.Topic import Class`                 | `library.classes["model.Model.Topic.Class"]`          |
 | Static typing      | full                                                  | none, the classes exist only when the program runs    |
 | Depends on ili2py  | no                                                    | yes                                                   |
@@ -54,6 +55,28 @@ with RuntimeLibrary.from_imd("SZ_Waldreservate_V3.imd", "wald") as library:
 
 The [geometry access](python_classes.md#geometry-access) works the same as with the generated library, read compact or
 not.
+
+### A large transfer
+
+The tree of a whole XTF takes several times its size in memory. `objects` gives its objects one by one instead, each
+with its basket, which is without its objects. The geometry is read compact. An object is freed once the caller drops
+it, so the memory is that of one object, not of the transfer, at the cost of about twice the time of `read` for an XTF
+of many geometries:
+
+```python
+with RuntimeLibrary.from_imd("SZ_Waldreservate_V3.imd", "wald") as library:
+    for basket, obj in library.objects("waldreservate.xtf"):
+        print(basket.bid, obj.tid)
+```
+
+The streams of one library must not overlap: the first to end unregisters the special types the other needs.
+
+A broken XTF fails where the stream reaches the error, with the `XtfSyntaxError` of `read`, after the objects before it.
+A caller who keeps them as they come, e.g. in a database, has to undo them then.
+
+`write` takes a generator as the objects of a basket, and writes each object as it comes. So a transfer is written
+without being held whole, e.g. with its objects from a database. xsdata takes no other iterator, e.g. of `iter` or
+`map`.
 
 ## Finding a class
 

@@ -14,6 +14,9 @@ kept from xsdata completely:
 
 The geometric fields are known from the classes: `metadata["geometric"]["is_geometric"]` of
 the field, as rendered for every attribute.
+
+The tree of a whole XTF takes several times its size in memory. `ObjectStreamLxmlEventHandler`
+gives the objects one by one instead, each bound and freed once its element is parsed.
 """
 
 import logging
@@ -441,3 +444,93 @@ class GeometryXmlParser(XtfXmlParser):
         for obj, name, element in self.geometries:
             setattr(obj, name, builder.finish(type(obj), name, builder.collapse(element)))
         self.geometries.clear()
+
+
+# The levels of the elements of a transfer: transfer, datasection, basket, object.
+_DATASECTION, _BASKET, _OBJECT = 2, 3, 4
+
+
+class ObjectStreamLxmlEventHandler(GeometryLxmlEventHandler):
+    """
+    Lxml event handler which gives the objects of the baskets one by one, without the tree of
+    the whole XTF, which takes several times its size in memory. An object is bound once its
+    element is parsed, then the element is freed. The geometric fields are compact, as of
+    `GeometryLxmlEventHandler`.
+
+    The transfer, the datasection and the baskets are queued as `parse` does, so a basket is
+    bound by its attributes, without its objects. What the classes do not know is skipped,
+    as of `XtfXmlParser`.
+    """
+
+    def stream(self, source: Any, builder: GeometryBuilder) -> Iterator[tuple[Any, Any]]:
+        """
+        Parses the source incrementally (`iterparse`) and binds each object of a basket.
+
+        Args:
+            source: The path or file object of the XTF.
+            builder: Builds the geometry of a geometric field.
+
+        Yields:
+            The basket, without its objects, and the object.
+
+        Raises:
+            ParserError: If the XTF has no datasection.
+        """
+        parser = self.parser
+        if not isinstance(parser, GeometryXmlParser):
+            raise TypeError(f"{type(self).__name__} needs a GeometryXmlParser")
+        events = etree.iterparse(
+            source, ("start", "end"), **self.parser_options(parser.config)
+        )
+        ns_map: dict[str | None, str] = {}
+        level = 0
+        in_data = False
+        basket = None
+        for event, element in self.checked_root(events):
+            if event == EventType.START:
+                level += 1
+                if level == _DATASECTION:
+                    # DATASECTION in INTERLIS 2.3
+                    in_data = etree.QName(element).localname.lower() == "datasection"
+                if level < _OBJECT:
+                    parser.start(
+                        self.clazz,
+                        self.queue,
+                        self.objects,
+                        element.tag,
+                        element.attrib,
+                        element.nsmap,
+                    )
+                if level == _BASKET and in_data:
+                    basket = self._basket()
+                continue
+
+            if level == _OBJECT and basket is not None:
+                obj = self.process_context(etree.iterwalk(element, EVENTS), ns_map)
+                parser.bind_geometries(builder)
+                self.objects.clear()
+                if obj is not None:
+                    yield basket, obj
+            if level < _OBJECT:
+                self.queue.pop()
+            if level == _BASKET:
+                basket = None
+            # not the root, whose siblings, e.g. a stylesheet, have no parent
+            if 1 < level <= _OBJECT:
+                # the element, and it from its parent, once the next one is parsed
+                element.clear()
+                while element.getprevious() is not None:
+                    del element.getparent()[0]
+            level -= 1
+
+        if not in_data:
+            raise ParserError("the XTF has no datasection")
+
+    def _basket(self) -> Any | None:
+        """The basket whose element starts, by its attributes, None of an unknown one."""
+        node = self.queue[-1]
+        if not isinstance(node, ElementNode):
+            return None
+        attributes: dict[str, Any] = {}
+        node.bind_attrs(attributes)
+        return node.meta.clazz(**attributes)

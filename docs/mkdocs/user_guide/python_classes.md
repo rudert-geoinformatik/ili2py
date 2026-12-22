@@ -205,7 +205,7 @@ own reader optimized for your own needs
 | `ili2py.readers.xtf.converters`      | `registered_converters`, registers the types of the library which xsdata does not know       |
 | `ili2py.readers.xtf.geometry`        | the compact geometry types, see [Compact geometry](#compact-geometry)                         |
 | `ili2py.readers.xtf.access`          | the access to the geometry, the same compact or not, see [Geometry access](#geometry-access), and to the elements by their INTERLIS names, see [Access by INTERLIS name](#access-by-interlis-name) |
-| `ili2py.readers.xtf.geometry_parser` | the second pass building the compact geometry, the error of broken XML (`XtfSyntaxError`)     |
+| `ili2py.readers.xtf.geometry_parser` | the second pass building the compact geometry, the object stream, the error of broken XML     |
 | `ili2py.readers.xtf.backend`         | `XtfBackend`, the interface of a backend                                                      |
 
 ```python
@@ -416,8 +416,8 @@ for compact_geometry in (False, True):
 ### Own backend
 
 `XsdataBackend` is a suggestion, not a must. Any class with the methods of `XtfBackend` (`ili2py.readers.xtf.backend`)
-is a backend, e.g. one based on the standard library or a streaming one for huge transfers. It has to know the field
-metadata of the dataclasses (`name`, `namespace`, `type`, `geometric`):
+is a backend, e.g. one based on the standard library. It has to know the field metadata of the dataclasses (`name`,
+`namespace`, `type`, `geometric`):
 
 ```python
 from io import TextIOBase

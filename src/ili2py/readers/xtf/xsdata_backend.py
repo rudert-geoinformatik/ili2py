@@ -54,6 +54,7 @@ from ili2py.readers.xtf.geometry import (
 from ili2py.readers.xtf.geometry_parser import (
     GeometryBuilder,
     GeometryXmlParser,
+    ObjectStreamLxmlEventHandler,
     XtfXmlParser,
 )
 
@@ -925,12 +926,48 @@ class XsdataBackend(XtfBackend):
         with registered_converters(self.library_name(transfer_class)):
             return self.parse(source, transfer_class)
 
+    def objects(
+        self, source: str | Path | IO[bytes], transfer_class: type
+    ) -> Iterator[tuple[Any, Any]]:
+        """
+        Parses an XTF into the objects of the classes one by one, the geometric fields
+        compact whatever `compact_geometry` says, see `ObjectStreamLxmlEventHandler`. It
+        trades time for memory: an XTF of many geometries takes about twice the time of
+        `read`, as each of their elements passes a loop in Python, but the memory of one
+        object at a time instead of the tree of the whole XTF.
+
+        The special types of the library are registered while the objects are read: the
+        streams of one library must not overlap, the first to end unregisters them for the
+        other.
+
+        A broken XTF fails where the stream reaches the error, after the objects before it:
+        a caller who keeps them as they come has to undo them then.
+
+        Args:
+            source: The path or file object of the XTF.
+            transfer_class: The class of the root element of the XTF (`xtf_opening.Transfer`).
+
+        Yields:
+            The basket, without its objects, and the object.
+        """
+        if isinstance(source, Path):
+            source = str(source)
+        tags = self.geometry_tags(transfer_class)
+        parser = GeometryXmlParser(config=self.parser_config, geometry_tags=tags.geometries)
+        handler = ObjectStreamLxmlEventHandler(parser, transfer_class)
+        with registered_converters(self.library_name(transfer_class)):
+            yield from handler.stream(source, CompactGeometryBuilder(tags, parser.context))
+
     def write(
         self, transfer: Any, out: TextIOBase, ns_map: dict[str | None, str] | None = None
     ) -> None:
         """
         Serializes a transfer object tree to an XTF, see `serialize`. The special types of the
         library are registered for the time of the call.
+
+        The objects of a basket may be a generator, which xsdata reads once, writing each
+        object as it comes: a transfer is written without being held whole. xsdata takes no
+        other iterator, e.g. of `iter` or `map`.
 
         Args:
             transfer: The transfer object tree.

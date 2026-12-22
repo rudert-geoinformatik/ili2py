@@ -1,12 +1,17 @@
+import gc
 import io
 import pickle
 import sys
+import weakref
 from collections.abc import Iterator
 from dataclasses import fields
 from enum import Enum
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+from lxml import etree  # type: ignore[import-untyped]
+from xsdata.exceptions import ParserError
 from xsdata.formats.dataclass.parsers.config import ParserConfig
 
 from ili2py.mappers.helpers import Index
@@ -285,10 +290,12 @@ class TestBrokenXml:
         "tree": XsdataBackend(compact_geometry=True),
         "xinclude": XsdataBackend(parser_config=ParserConfig(process_xinclude=True)),
     }
-    MODES = pytest.mark.parametrize("mode", list(BACKENDS))
+    MODES = pytest.mark.parametrize("mode", [*BACKENDS, "objects"])
 
     @classmethod
     def read(cls, library, xtf, mode):
+        if mode == "objects":
+            return list(library.objects(xtf))
         return library.read(xtf, cls.BACKENDS[mode])
 
     @MODES
@@ -340,3 +347,150 @@ class TestBrokenXml:
             4,
             8,
         )
+
+
+def _rewritten(xtf: Path, old: str, new: str) -> Path:
+    xtf.write_text(xtf.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    return xtf
+
+
+class TestObjects:
+    def test_the_objects_are_those_of_read(
+        self, waldreservate_library, waldreservate_xtf, waldreservate_transfer
+    ):
+        read = [
+            (basket.bid, obj)
+            for basket in waldreservate_transfer.datasection.baskets
+            for obj in basket.elements
+        ]
+
+        streamed = list(waldreservate_library.objects(waldreservate_xtf))
+
+        assert [(basket.bid, obj) for basket, obj in streamed] == read
+        # the basket without its objects
+        assert all(not basket.elements for basket, _obj in streamed)
+
+    @pytest.mark.parametrize(
+        ("library", "model"),
+        [
+            ("waldreservate_library", "SZ_Waldreservate_V3"),
+            ("lebensraum_fisch_library", "SZ_Lebensraum_Fisch_V2"),
+        ],
+        ids=["2.4", "2.3"],
+    )
+    def test_the_geometries_are_those_of_a_compact_read(
+        self, request, resource_path_root, library, model
+    ):
+        library = request.getfixturevalue(library)
+        xtf = Path(resource_path_root) / f"models/{model}/{model}.xtf"
+        transfer = library.read(xtf, XsdataBackend(compact_geometry=True))
+        read = [obj for basket in transfer.datasection.baskets for obj in basket.elements]
+
+        assert [obj for _basket, obj in library.objects(xtf)] == read
+
+    def test_the_objects_read_leave_the_tree(self, waldreservate_library, waldreservate_xtf):
+        """The tree of lxml holds the objects parsed ahead at most, never the whole XTF."""
+        text = waldreservate_xtf.read_text(encoding="utf-8")
+        tag = "SZ_Waldreservate_V3:Prioritaet"
+        start = text.index(f"<{tag} ")
+        end = text.index(f"</{tag}>") + len(f"</{tag}>")
+        copies = 10000
+        waldreservate_xtf.write_text(
+            text[:start] + text[start:end] * copies + text[end:], encoding="utf-8"
+        )
+        roots = []
+        iterparse = etree.iterparse
+
+        def parsed(source, *args, **kwargs):
+            for event, element in iterparse(source, *args, **kwargs):
+                if not roots:
+                    roots.append(element)
+                yield event, element
+
+        with patch("ili2py.readers.xtf.geometry_parser.etree.iterparse", parsed):
+            held = [
+                sum(1 for _ in roots[0].iter("{*}Prioritaet"))
+                for basket, _obj in waldreservate_library.objects(waldreservate_xtf)
+                if basket.bid == "stammdaten"
+            ]
+
+        assert len(held) == copies + 1
+        # lxml parses ahead by a buffer, some hundred small objects
+        assert max(held) < copies / 10
+
+    def test_the_objects_given_leave_the_memory(
+        self, waldreservate_library, waldreservate_xtf
+    ):
+        """The stream keeps no object it gave: once the caller drops it, it is freed."""
+        text = waldreservate_xtf.read_text(encoding="utf-8")
+        tag = "SZ_Waldreservate_V3:Prioritaet"
+        start = text.index(f"<{tag} ")
+        end = text.index(f"</{tag}>") + len(f"</{tag}>")
+        waldreservate_xtf.write_text(
+            text[:start] + text[start:end] * 20 + text[end:], encoding="utf-8"
+        )
+        given = []
+        alive = []
+        for _basket, obj in waldreservate_library.objects(waldreservate_xtf):
+            given.append(weakref.ref(obj))
+            del obj
+            gc.collect()
+            alive.append(sum(1 for each in given if each() is not None))
+
+        assert len(given) == 22
+        assert max(alive) <= 1
+
+    def test_an_element_the_classes_lack_is_skipped(
+        self, waldreservate_library, waldreservate_xtf, caplog
+    ):
+        expected = list(waldreservate_library.objects(waldreservate_xtf))
+        end = "</SZ_Waldreservate_V3:Prioritaet>"
+        _rewritten(
+            waldreservate_xtf,
+            end,
+            f"<SZ_Waldreservate_V3:Unbekannt>1</SZ_Waldreservate_V3:Unbekannt>{end}",
+        )
+        backend = XsdataBackend(parser_config=ParserConfig(fail_on_unknown_properties=False))
+
+        assert list(waldreservate_library.objects(waldreservate_xtf, backend)) == expected
+        assert "Unbekannt" in caplog.text
+
+    def test_a_processing_instruction_before_the_transfer_is_no_error(
+        self, waldreservate_library, waldreservate_xtf
+    ):
+        expected = list(waldreservate_library.objects(waldreservate_xtf))
+        _rewritten(waldreservate_xtf, "?>", '?>\n<?xml-stylesheet href="style.xsl"?>')
+
+        assert list(waldreservate_library.objects(waldreservate_xtf)) == expected
+
+    def test_an_xtf_without_datasection_is_refused(
+        self, waldreservate_library, waldreservate_xtf
+    ):
+        text = waldreservate_xtf.read_text(encoding="utf-8")
+        start = text.index("<ili:datasection>")
+        end = text.index("</ili:datasection>") + len("</ili:datasection>")
+        waldreservate_xtf.write_text(text[:start] + text[end:], encoding="utf-8")
+
+        with pytest.raises(ParserError, match="no datasection"):
+            list(waldreservate_library.objects(waldreservate_xtf))
+
+    def test_the_objects_of_a_basket_are_written_as_they_come(
+        self, waldreservate_library, waldreservate_transfer
+    ):
+        expected = io.StringIO()
+        waldreservate_library.write(waldreservate_transfer, expected)
+        out = io.StringIO()
+        written = []
+
+        def objects(elements):
+            for obj in elements:
+                written.append(out.tell())
+                yield obj
+
+        for basket in waldreservate_transfer.datasection.baskets:
+            basket.elements = objects(list(basket.elements))
+        waldreservate_library.write(waldreservate_transfer, out)
+
+        assert out.getvalue() == expected.getvalue()
+        # each object written before the next is asked for
+        assert written == sorted(set(written))
