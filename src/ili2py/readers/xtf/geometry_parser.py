@@ -66,17 +66,56 @@ class GeometryBuilder(Protocol):
         ...
 
 
+class XtfSyntaxError(ParserError):
+    """
+    The XTF is no well-formed XML: e.g. cut off, with an undeclared entity or with bytes not
+    of its encoding. The message is that of libxml2 at the position of the error, without
+    the path of the file.
+
+    Attributes:
+        line: The line of the error, None if libxml2 names none, e.g. of an empty file.
+        column: The column of the error, None as the line.
+    """
+
+    def __init__(self, message: str, line: int | None = None, column: int | None = None):
+        position = f", line {line}, column {column}" if line else ""
+        super().__init__(f"{message}{position}")
+        self.message = message
+        self.line = line
+        self.column = column
+
+    @classmethod
+    def of(cls, exc: Exception, error: Any) -> "XtfSyntaxError":
+        """
+        The error of the last entry of the error log of lxml. The exception of lxml names,
+        e.g. for an undeclared entity, a later consequence without its position.
+
+        Args:
+            exc: The exception of lxml.
+            error: The last entry of its error log, None if there is none, e.g. of an
+                empty file.
+
+        Returns:
+            The error.
+        """
+        if error is None:
+            return cls(str(getattr(exc, "msg", exc)))
+        return cls(error.message, error.line, error.column)
+
+
 class XtfLxmlEventHandler(LxmlEventHandler):
     """
     Lxml event handler as `LxmlEventHandler`, without the limits of libxml2 on the depth and
-    the size of text nodes (`huge_tree`), which a large XTF can reach.
+    the size of text nodes (`huge_tree`), which a large XTF can reach. Unlike xsdata, it does
+    not recover from broken XML: libxml2 would drop or change data without a word, e.g. all
+    objects after the error, or the text around an undeclared entity.
     """
 
     @staticmethod
     def parser_options(config: ParserConfig) -> dict[str, Any]:
         """
         The options of libxml2, the same for parsing incrementally and into a tree. They live
-        here once, so the two handlers can not drift apart on how forgiving they are.
+        here once, so the two handlers can not drift apart on how strict they are.
 
         Args:
             config: The xsdata parser configuration.
@@ -85,7 +124,7 @@ class XtfLxmlEventHandler(LxmlEventHandler):
             The keyword arguments of `etree.iterparse` and `etree.XMLParser`.
         """
         return {
-            "recover": True,
+            "recover": False,
             "remove_comments": True,
             "load_dtd": config.load_dtd,
             "resolve_entities": config.resolve_entities,
@@ -104,10 +143,41 @@ class XtfLxmlEventHandler(LxmlEventHandler):
             An instance of the class type representing the parsed content.
         """
         config = self.parser.config
-        if isinstance(source, (etree._ElementTree, etree._Element)) or config.process_xinclude:
+        if isinstance(source, (etree._ElementTree, etree._Element)):
             return super().parse(source, ns_map)
+        if config.process_xinclude:
+            return super().parse(self.tree(source), ns_map)
         context = etree.iterparse(source, EVENTS, **self.parser_options(config))
         return self.process_context(context, ns_map)
+
+    def tree(self, source: Any) -> Any:
+        """
+        Parses the source into a tree, with the options of `parser_options`, the XIncludes
+        resolved if configured.
+
+        Args:
+            source: The path or file object of the XTF.
+
+        Returns:
+            The lxml tree.
+
+        Raises:
+            XtfSyntaxError: If the XTF is no well-formed XML.
+        """
+        config = self.parser.config
+        xml_parser = etree.XMLParser(**self.parser_options(config))
+        try:
+            tree = etree.parse(source, xml_parser, base_url=config.base_url)
+        except (etree.XMLSyntaxError, OSError) as exc:
+            # bytes not of the encoding raise an OSError too, but at a line; a missing file
+            # at none
+            error = xml_parser.error_log.last_error
+            if error is None or not error.line:
+                raise
+            raise XtfSyntaxError.of(exc, error) from exc
+        if config.process_xinclude:
+            tree.xinclude()
+        return tree
 
     def process_context(self, context: Iterable, ns_map: dict[str | None, str]) -> Any:
         """
@@ -136,21 +206,26 @@ class XtfLxmlEventHandler(LxmlEventHandler):
 
         Raises:
             ParserError: If the root element is not the one of the transfer class.
+            XtfSyntaxError: If the XTF is no well-formed XML.
         """
         events = iter(context)
-        for event, item in events:
-            if event == EventType.START:
-                parser = cast(XmlParser, self.parser)
-                expected = self.clazz and parser.context.build(self.clazz).qname
-                if expected is not None and item.tag != expected:
-                    raise ParserError(
-                        f"the root element {item.tag} is not {expected} of the classes, the "
-                        "XTF is of another INTERLIS version or model than the classes"
-                    )
+        try:
+            for event, item in events:
+                if event == EventType.START:
+                    parser = cast(XmlParser, self.parser)
+                    expected = self.clazz and parser.context.build(self.clazz).qname
+                    if expected is not None and item.tag != expected:
+                        raise ParserError(
+                            f"the root element {item.tag} is not {expected} of the classes, "
+                            "the XTF is of another INTERLIS version or model than the classes"
+                        )
+                    yield event, item
+                    break
                 yield event, item
-                break
-            yield event, item
-        yield from events
+            yield from events
+        except etree.XMLSyntaxError as exc:
+            # the log of the iterparse: the one of the exception holds earlier errors too
+            raise XtfSyntaxError.of(exc, cast(Any, context).error_log.last_error) from exc
 
 
 class GeometryLxmlEventHandler(XtfLxmlEventHandler):
@@ -173,16 +248,12 @@ class GeometryLxmlEventHandler(XtfLxmlEventHandler):
 
         Returns:
             An instance of the class type representing the parsed content.
+
+        Raises:
+            XtfSyntaxError: If the XTF is no well-formed XML.
         """
         if not isinstance(source, (etree._ElementTree, etree._Element)):
-            config = self.parser.config
-            source = etree.parse(
-                source,
-                etree.XMLParser(**self.parser_options(config)),
-                base_url=config.base_url,
-            )
-            if config.process_xinclude:
-                source.xinclude()
+            source = self.tree(source)
         return self.process_context(etree.iterwalk(source, EVENTS), ns_map)
 
     def process_context(
