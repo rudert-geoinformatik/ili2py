@@ -1,4 +1,5 @@
 import io
+import pickle
 import sys
 from collections.abc import Iterator
 from dataclasses import fields
@@ -6,14 +7,17 @@ from enum import Enum
 from pathlib import Path
 
 import pytest
+from xsdata.formats.dataclass.parsers.config import ParserConfig
 
 from ili2py.mappers.helpers import Index
 from ili2py.readers.interlis_23.xtf.spec_builder import Ili23SpecBuilder
 from ili2py.readers.interlis_24.ilismeta16.xsdata import Imd16Reader
 from ili2py.readers.interlis_24.xtf.spec_builder import Ili24SpecBuilder
 from ili2py.readers.xtf.access import CoordAccess
+from ili2py.readers.xtf.geometry_parser import XtfSyntaxError
 from ili2py.readers.xtf.runtime import RuntimeLibrary
 from ili2py.readers.xtf.runtime_classes import RuntimeClassFactory
+from ili2py.readers.xtf.xsdata_backend import XsdataBackend
 from ili2py.writers.py.python_structure import Library
 from ili2py.writers.py.render import create_python_classes
 
@@ -265,3 +269,74 @@ class TestBuildLifecycle:
         assert "ili2py_runtime_wald_unbuilt" not in sys.modules
         assert unbuilt_library.classes == {}
         assert unbuilt_library.module is not failed_module
+
+
+class TestBrokenXml:
+    # each changes the text of the first object, the second follows it in the basket
+    BROKEN = {
+        "cut off": ("</SZ_Waldreservate_V3:Prioritaet>", None, "Premature end of data"),
+        "undeclared entity": ("ja, hauptsächlich", "ja, haupts&auml;chlich", "'auml'"),
+        "bare ampersand": ("ja, hauptsächlich", "ja & hauptsächlich", "EntityRef"),
+        "control character": ("ja, hauptsächlich", "ja,\x0chauptsächlich", "invalid Char"),
+    }
+    # each way of ili2py to parse an XTF
+    BACKENDS = {
+        "iterparse": XsdataBackend(),
+        "tree": XsdataBackend(compact_geometry=True),
+        "xinclude": XsdataBackend(parser_config=ParserConfig(process_xinclude=True)),
+    }
+    MODES = pytest.mark.parametrize("mode", list(BACKENDS))
+
+    @classmethod
+    def read(cls, library, xtf, mode):
+        return library.read(xtf, cls.BACKENDS[mode])
+
+    @MODES
+    @pytest.mark.parametrize("case", BROKEN)
+    def test_is_refused_at_its_line(
+        self, waldreservate_library, waldreservate_xtf, case, mode
+    ):
+        text = waldreservate_xtf.read_text(encoding="utf-8")
+        old, new, message = self.BROKEN[case]
+        line = text[: text.index(old)].count("\n") + 1
+        # cut off after the old text, else the old text replaced
+        cut = text[: text.index(old) + len(old)]
+        text = cut if new is None else text.replace(old, new)
+        waldreservate_xtf.write_text(text, encoding="utf-8")
+
+        with pytest.raises(XtfSyntaxError, match=message) as error:
+            self.read(waldreservate_library, waldreservate_xtf, mode)
+        assert error.value.line == line
+        assert str(waldreservate_xtf) not in str(error.value)
+
+    @MODES
+    def test_bytes_not_of_its_encoding_are_refused(
+        self, waldreservate_library, waldreservate_xtf, mode
+    ):
+        word = "hauptsächlich"
+        data = waldreservate_xtf.read_bytes().replace(word.encode(), word.encode("latin-1"))
+        waldreservate_xtf.write_bytes(data)
+
+        with pytest.raises(XtfSyntaxError, match="encoding"):
+            self.read(waldreservate_library, waldreservate_xtf, mode)
+
+    @MODES
+    def test_an_empty_file_is_refused(self, waldreservate_library, tmp_path, mode):
+        empty = tmp_path / "empty.xtf"
+        empty.write_bytes(b"")
+
+        with pytest.raises(XtfSyntaxError):
+            self.read(waldreservate_library, empty, mode)
+
+    def test_a_missing_file_is_no_syntax_error(self, waldreservate_library, tmp_path):
+        with pytest.raises(OSError):
+            self.read(waldreservate_library, tmp_path / "missing.xtf", mode="tree")
+
+    def test_the_error_crosses_to_another_process(self):
+        error = pickle.loads(pickle.dumps(XtfSyntaxError("expected '>'", 4, 8)))
+
+        assert (str(error), error.line, error.column) == (
+            "expected '>', line 4, column 8",
+            4,
+            8,
+        )
