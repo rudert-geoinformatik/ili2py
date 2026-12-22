@@ -205,7 +205,7 @@ own reader optimized for your own needs
 | `ili2py.readers.xtf.converters`      | `registered_converters`, registers the types of the library which xsdata does not know       |
 | `ili2py.readers.xtf.geometry`        | the compact geometry types, see [Compact geometry](#compact-geometry)                         |
 | `ili2py.readers.xtf.access`          | the access to the geometry, the same compact or not, see [Geometry access](#geometry-access), and to the elements by their INTERLIS names, see [Access by INTERLIS name](#access-by-interlis-name) |
-| `ili2py.readers.xtf.geometry_parser` | the second pass building the compact geometry                                                 |
+| `ili2py.readers.xtf.geometry_parser` | the second pass building the compact geometry, the object stream, the error of broken XML     |
 | `ili2py.readers.xtf.backend`         | `XtfBackend`, the interface of a backend                                                      |
 
 ```python
@@ -229,6 +229,10 @@ An element the classes do not know, e.g. an object of a view which is not transf
 (`ParserError: Unknown property`, the default of xsdata). With `fail_on_unknown_properties=False` in the
 `parser_config` the backend reads on and skips it, but logs a warning for each skipped object, so nothing gets lost
 without a word.
+
+An XTF which is no well-formed XML, e.g. one cut off, is refused with an `XtfSyntaxError`
+(`ili2py.readers.xtf.geometry_parser`), a `ParserError` with the message of libxml2 and its `line` and `column`.
+libxml2 does not recover from the error, which would drop or change data without a word.
 
 !!! tip
     The same classes can be built at runtime from the IMD, without generating a library first, see
@@ -412,8 +416,8 @@ for compact_geometry in (False, True):
 ### Own backend
 
 `XsdataBackend` is a suggestion, not a must. Any class with the methods of `XtfBackend` (`ili2py.readers.xtf.backend`)
-is a backend, e.g. one based on the standard library or a streaming one for huge transfers. It has to know the field
-metadata of the dataclasses (`name`, `namespace`, `type`, `geometric`):
+is a backend, e.g. one based on the standard library. It has to know the field metadata of the dataclasses (`name`,
+`namespace`, `type`, `geometric`):
 
 ```python
 from io import TextIOBase

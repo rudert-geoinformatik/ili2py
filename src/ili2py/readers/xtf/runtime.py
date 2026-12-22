@@ -186,6 +186,22 @@ class RuntimeClasses:
         """
         return (backend or XsdataBackend()).read(source, self.transfer)
 
+    def objects(
+        self, source: str | Path | IO[bytes], backend: XsdataBackend | None = None
+    ) -> Iterator[tuple[Any, Any]]:
+        """
+        Parses an XTF into objects of the runtime classes one by one, without the tree of the
+        whole transfer, the library is built if needed.
+
+        Args:
+            source: The path or file object of the XTF.
+            backend: The backend reading the XTF, `XsdataBackend` with its defaults if None.
+
+        Yields:
+            The basket, without its objects, and the object.
+        """
+        return (backend or XsdataBackend()).objects(source, self.transfer)
+
     def write(
         self,
         transfer: Any,
